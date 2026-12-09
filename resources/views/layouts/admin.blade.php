@@ -76,9 +76,21 @@
                     <span>Dashboard</span>
                 </a>
 
-                <a href="{{ route('workflow.task.index') }}" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('workflow.task.*') ? 'bg-[#0D47A1] text-white shadow-sm shadow-[#0D47A1]/25' : 'text-slate-600 hover:bg-slate-50 hover:text-[#0D47A1]' }}">
-                    <span class="material-symbols-outlined text-[20px]">task_alt</span>
-                    <span>Tugas Alur Kerja</span>
+                <a href="{{ route('workflow.task.index') }}" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('workflow.task.*') ? 'bg-[#0D47A1] text-white shadow-sm shadow-[#0D47A1]/25' : 'text-slate-600 hover:bg-slate-50 hover:text-[#0D47A1]' }}">
+                    <div class="flex items-center gap-3">
+                        <span class="material-symbols-outlined text-[20px]">task_alt</span>
+                        <span>Tugas Alur Kerja</span>
+                    </div>
+                    @php $pendingTasksCount = auth()->user()?->pendingWorkflowTasksCount() ?? 0; @endphp
+                    @if ($pendingTasksCount > 0)
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold {{ request()->routeIs('workflow.task.*') ? 'bg-white text-[#0D47A1]' : 'bg-amber-500 text-white' }} shadow-2xs">
+                            {{ $pendingTasksCount }}
+                        </span>
+                    @else
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {{ request()->routeIs('workflow.task.*') ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-400' }}">
+                            0
+                        </span>
+                    @endif
                 </a>
 
                 @can('workflow.monitoring.view')

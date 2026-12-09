@@ -27,7 +27,7 @@ class MonitoringAplikasiTest extends TestCase
         $this->seed(MonitoringAplikasiSeeder::class);
         InventarisAplikasi::query()->delete();
 
-        $this->instansi = Instansi::create(['nama_instansi' => 'Dinas Komunikasi, Informatika dan Statistik']);
+        $this->instansi = Instansi::firstOrCreate(['nama_instansi' => 'Dinas Komunikasi, Informatika dan Statistik']);
 
         $this->kepalaBidang = User::factory()->create();
         $this->kepalaBidang->assignRole('kepala_bidang');
@@ -72,8 +72,9 @@ class MonitoringAplikasiTest extends TestCase
             'nomor_registrasi' => 500,
             'nama_aplikasi' => 'Sistem Baru',
             'instansi_id' => $this->instansi->id,
+            'pengembang' => 'Dinas Komunikasi, Informatika dan Statistik',
             'status' => 'aktif',
-            'platform' => 'web',
+            'platform' => 'web_mobile',
             'jenis_layanan' => 'publik',
             'konektivitas' => 'online',
             'programmer' => "Nama Satu, S.Kom\nNama Dua, S.T",
@@ -82,6 +83,8 @@ class MonitoringAplikasiTest extends TestCase
 
         $aplikasi = InventarisAplikasi::where('nomor_registrasi', 500)->firstOrFail();
         $response->assertRedirect(route('eksekutif.monitoring-aplikasi.show', $aplikasi));
+        $this->assertSame('Dinas Komunikasi, Informatika dan Statistik', $aplikasi->pengembang);
+        $this->assertSame('web_mobile', $aplikasi->platform);
         $this->assertTrue($aplikasi->ada_surat_keputusan);
         $this->assertFalse($aplikasi->ada_bast);
         $this->assertSame(['Nama Satu, S.Kom', 'Nama Dua, S.T'], $aplikasi->anggotaTim('programmer'));
@@ -89,7 +92,9 @@ class MonitoringAplikasiTest extends TestCase
         $this->actingAs($this->kepalaBidang)
             ->get(route('eksekutif.monitoring-aplikasi.show', $aplikasi))
             ->assertOk()
-            ->assertSee('Nama Dua, S.T');
+            ->assertSee('Nama Dua, S.T')
+            ->assertSee('Dinas Komunikasi, Informatika dan Statistik')
+            ->assertSee('Web &amp; Mobile', false);
 
         $this->actingAs($this->kepalaBidang)
             ->get(route('eksekutif.monitoring-aplikasi.edit', $aplikasi))
@@ -156,7 +161,8 @@ class MonitoringAplikasiTest extends TestCase
     {
         $this->assertTrue($this->kepalaBidang->can('inventaris.view'));
         $this->assertTrue($this->kepalaBidang->can('eksekutif.dashboard.view'));
-        $this->assertTrue($this->kepalaBidang->can('eksekutif.penundaan.review'));
+        $this->assertFalse($this->kepalaBidang->can('eksekutif.penundaan.view'));
+        $this->assertFalse($this->kepalaBidang->can('eksekutif.penundaan.review'));
 
         $kepalaDinas = User::factory()->create();
         $kepalaDinas->assignRole('kepala_dinas');
@@ -175,20 +181,21 @@ class MonitoringAplikasiTest extends TestCase
     {
         $this->seed(InventarisAplikasiSeeder::class);
 
-        $this->assertSame(76, InventarisAplikasi::count());
-        $this->assertSame(45, InventarisAplikasi::where('status', 'aktif')->count());
-        $this->assertSame(12, InventarisAplikasi::where('status', 'tidak_aktif')->count());
-        $this->assertSame(3, InventarisAplikasi::where('status', 'diganti')->count());
-        $this->assertSame(40, InventarisAplikasi::where('jenis_layanan', 'publik')->count());
-        $this->assertSame(16, InventarisAplikasi::where('jenis_layanan', 'pemerintahan')->count());
-        $this->assertSame(10, InventarisAplikasi::where('is_website_resmi', true)->count());
-        $this->assertSame(31, InventarisAplikasi::where('penempatan_server', 'Diskominfotik')->count());
+        $this->assertSame(434, InventarisAplikasi::count());
+        $this->assertSame(302, InventarisAplikasi::where('status', 'aktif')->count());
+        $this->assertSame(86, InventarisAplikasi::where('status', 'tidak_aktif')->count());
+        $this->assertSame(46, InventarisAplikasi::where('status', 'diganti')->count());
+        $this->assertSame(165, InventarisAplikasi::where('jenis_layanan', 'publik')->count());
+        $this->assertSame(265, InventarisAplikasi::where('jenis_layanan', 'pemerintahan')->count());
+        $this->assertSame(43, InventarisAplikasi::where('is_website_resmi', true)->count());
+        $this->assertSame(269, InventarisAplikasi::where('is_aplikasi_pemprov', true)->count());
+        $this->assertSame(4, InventarisAplikasi::where('platform', 'web_mobile')->count());
 
         $sipadu = InventarisAplikasi::where('nomor_registrasi', 99)->first();
         $this->assertSame(439, $sipadu->aplikasiPengganti->nomor_registrasi);
 
         // Seeder aman dijalankan ulang tanpa menggandakan data
         $this->seed(InventarisAplikasiSeeder::class);
-        $this->assertSame(76, InventarisAplikasi::count());
+        $this->assertSame(434, InventarisAplikasi::count());
     }
 }

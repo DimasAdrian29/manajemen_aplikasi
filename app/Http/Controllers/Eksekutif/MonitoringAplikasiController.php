@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Eksekutif;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Eksekutif\MonitoringAplikasiRequest;
+use App\Models\Aplikasi;
 use App\Models\Instansi;
 use App\Models\InventarisAplikasi;
 use Illuminate\Http\RedirectResponse;
@@ -23,6 +24,7 @@ class MonitoringAplikasiController extends Controller
             ->when($filters['search'] ?? null, function ($query, $search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('nama_aplikasi', 'like', "%{$search}%")
+                        ->orWhere('pengembang', 'like', "%{$search}%")
                         ->orWhere('url', 'like', "%{$search}%")
                         ->orWhere('programmer', 'like', "%{$search}%")
                         ->orWhere('pengelola_adm', 'like', "%{$search}%");
@@ -74,6 +76,7 @@ class MonitoringAplikasiController extends Controller
     public function store(MonitoringAplikasiRequest $request): RedirectResponse
     {
         $aplikasi = InventarisAplikasi::create($this->normalisasi($request->validated()));
+        Aplikasi::sinkronDariInventaris($aplikasi);
 
         return redirect()->route('eksekutif.monitoring-aplikasi.show', $aplikasi)
             ->with('success', "Aplikasi '{$aplikasi->nama_aplikasi}' berhasil ditambahkan ke daftar monitoring.");
@@ -102,7 +105,11 @@ class MonitoringAplikasiController extends Controller
      */
     public function update(MonitoringAplikasiRequest $request, InventarisAplikasi $monitoringAplikasi): RedirectResponse
     {
+        $namaLama = $monitoringAplikasi->nama_aplikasi;
+        $instansiLamaId = $monitoringAplikasi->instansi_id;
+
         $monitoringAplikasi->update($this->normalisasi($request->validated()));
+        Aplikasi::sinkronDariInventaris($monitoringAplikasi, $namaLama, $instansiLamaId);
 
         return redirect()->route('eksekutif.monitoring-aplikasi.show', $monitoringAplikasi)
             ->with('success', "Data aplikasi '{$monitoringAplikasi->nama_aplikasi}' berhasil diperbarui.");

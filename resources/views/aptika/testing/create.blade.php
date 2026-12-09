@@ -146,10 +146,10 @@
                 @enderror
             </div>
 
-            @if($selectedProject && $selectedProject->currentWorkflow)
-                <!-- 6. Parameter Dinamis Master Workflow -->
+            @if(isset($functionalWorkflow) && $functionalWorkflow && $functionalWorkflow->fields->isNotEmpty())
+                <!-- 6. Parameter Dinamis Master Workflow: Uji Fungsional -->
                 <div>
-                    <x-workflow-step-fields :workflow="$selectedProject->currentWorkflow" />
+                    <x-workflow-step-fields :workflow="$functionalWorkflow" :workflowData="$workflowData ?? null" />
                 </div>
             @endif
 

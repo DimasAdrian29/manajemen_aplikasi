@@ -132,9 +132,9 @@ class OpdPortalTest extends TestCase
         $response = $this->actingAs($this->opdUser)->get(route('opd.aplikasi.index'));
 
         $response->assertStatus(200);
-        // Dinkes memiliki e-Puskesmas Riau
-        $response->assertSee('e-Puskesmas Riau');
-        // Dinkes tidak boleh melihat SIMPEG Pemprov Riau milik Diskominfo
-        $response->assertDontSee('SIMPEG Pemprov Riau');
+        // Dinkes memiliki e-Senyap (No 371)
+        $response->assertSee('e-Senyap');
+        // Dinkes tidak boleh melihat Assessment milik Badan Kepegawaian Daerah
+        $response->assertDontSee('Assessment');
     }
 }

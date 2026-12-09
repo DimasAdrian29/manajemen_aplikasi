@@ -11,6 +11,9 @@ use App\Models\MasterDokumenPengajuan;
 use App\Models\Pengajuan;
 use App\Models\PengajuanFieldData;
 use App\Models\PengajuanWorkflowData;
+use App\Models\User;
+use App\Notifications\WorkflowTaskAssignedNotification;
+use App\Notifications\WorkflowTaskCompletedNotification;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -109,7 +112,7 @@ class PengajuanController extends Controller
     {
         $instansiId = auth()->user()->instansi_id;
 
-        return DB::transaction(function () use ($request, $instansiId) {
+        $pengajuan = DB::transaction(function () use ($request, $instansiId) {
             // 1. Generate Nomor Registrasi Unik REG-YYYYMMDD-XXXX
             $today = Carbon::now()->format('Ymd');
             $prefix = "REG-{$today}-";
@@ -265,9 +268,39 @@ class PengajuanController extends Controller
                 ]);
             }
 
-            return redirect()->route('opd.pengajuan.show', $pengajuan)
-                ->with('success', "Permohonan berhasil dikirim dengan Nomor Registrasi {$kodePengajuan}. Tim Kominfo akan segera melakukan telaah teknis.");
+            return $pengajuan;
         });
+
+        // Di luar DB::transaction: Kirim notifikasi Telegram & Portal secara aman
+        $actor = auth()->user();
+        if ($actor) {
+            $actorSummary = $actor->getPendingWorkflowTasksSummary();
+            $actor->notify(new WorkflowTaskCompletedNotification(
+                namaTahapanSelesai: 'Pengajuan Permohonan Layanan',
+                namaProyek: $pengajuan->nama_aplikasi ?? $pengajuan->kode_pengajuan,
+                summaryTugasBelumSelesai: $actorSummary,
+                projectId: $pengajuan->project?->id,
+            ));
+        }
+
+        // Kirim notifikasi tugas alur telaah berkas ke admin_aptika
+        $aptikaUsers = User::role('admin_aptika')->get();
+        $namaInstansi = $pengajuan->instansi?->nama_instansi ?? 'OPD Pemohon';
+
+        foreach ($aptikaUsers as $aptikaUser) {
+            $aptikaUser->notify(new WorkflowTaskAssignedNotification(
+                judulTugas: 'Tugas Alur: Telaah Berkas Permohonan Baru',
+                namaProyek: $pengajuan->nama_aplikasi ?? $pengajuan->kode_pengajuan,
+                instansi: $namaInstansi,
+                tahapan: 'Telaah & Verifikasi Dokumen Usulan',
+                catatan: "Permohonan baru nomor {$pengajuan->kode_pengajuan} membutuhkan verifikasi dan telaah kelayakan dari Admin APTIKA.",
+                urlTugas: route('aptika.pengajuan.show', $pengajuan),
+                projectId: null,
+            ));
+        }
+
+        return redirect()->route('opd.pengajuan.show', $pengajuan)
+            ->with('success', "Permohonan berhasil dikirim dengan Nomor Registrasi {$pengajuan->kode_pengajuan}. Tim Kominfo akan segera melakukan telaah teknis.");
     }
 
     /**

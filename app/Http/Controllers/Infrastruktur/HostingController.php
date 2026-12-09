@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Infrastruktur\HostingRequest;
 use App\Models\HostingAplikasi;
 use App\Models\RiwayatHosting;
+use App\Models\Workflow;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -73,12 +74,20 @@ class HostingController extends Controller
     {
         $hosting->load([
             'project.aplikasi.instansi',
+            'project.pengajuan.workflowData.fieldData.workflowField.masterDokumen',
             'project.tim.user',
             'adminInfrastruktur',
             'riwayat.user',
         ]);
 
-        return view('infrastruktur.hosting.show', compact('hosting'));
+        $deploymentWorkflow = Workflow::where('slug', 'deployment')
+            ->with(['fields' => fn ($q) => $q->orderBy('urutan')->with('masterDokumen')])
+            ->first();
+
+        $workflowData = $hosting->project?->pengajuan?->workflowData
+            ?->firstWhere('layananWorkflow.workflow.slug', 'deployment');
+
+        return view('infrastruktur.hosting.show', compact('hosting', 'deploymentWorkflow', 'workflowData'));
     }
 
     /**

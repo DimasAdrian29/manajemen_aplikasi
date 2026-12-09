@@ -19,8 +19,8 @@ class LaporanController extends Controller
     {
         $totalAplikasi = Aplikasi::count();
         $aplikasiAktif = Aplikasi::where('status', 'aktif')->count();
-        $aplikasiPengembangan = Aplikasi::where('status', 'dalam_pengembangan')->count();
-        $aplikasiNonaktif = Aplikasi::where('status', 'tidak_aktif')->count();
+        $aplikasiPengembangan = Aplikasi::where('status', 'pengembangan')->count();
+        $aplikasiNonaktif = Aplikasi::where('status', 'nonaktif')->count();
 
         $totalProject = Project::count();
         $projectLive = Project::where('status', 'live')->count();
@@ -36,8 +36,8 @@ class LaporanController extends Controller
         $rekapOpd = Instansi::withCount([
             'aplikasi as total_aplikasi',
             'aplikasi as aplikasi_aktif' => fn ($q) => $q->where('status', 'aktif'),
-            'aplikasi as aplikasi_pengembangan' => fn ($q) => $q->where('status', 'dalam_pengembangan'),
-            'aplikasi as aplikasi_nonaktif' => fn ($q) => $q->where('status', 'tidak_aktif'),
+            'aplikasi as aplikasi_pengembangan' => fn ($q) => $q->where('status', 'pengembangan'),
+            'aplikasi as aplikasi_nonaktif' => fn ($q) => $q->where('status', 'nonaktif'),
         ])
             ->having('total_aplikasi', '>', 0)
             ->orderByDesc('total_aplikasi')

@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Eksekutif;
 use App\Http\Controllers\Controller;
 use App\Models\Instansi;
 use App\Models\Project;
+use App\Services\EksporAplikasiService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProjectController extends Controller
 {
@@ -15,7 +17,7 @@ class ProjectController extends Controller
      */
     public function index(Request $request): View
     {
-        $query = Project::with(['aplikasi.instansi', 'tim.user']);
+        $query = Project::with(['aplikasi.instansi', 'tim.user', 'hostingAplikasi']);
 
         // Filter Pencarian
         if ($request->filled('search')) {
@@ -24,16 +26,23 @@ class ProjectController extends Controller
                 $q->where('nama_project', 'like', "%{$search}%")
                     ->orWhereHas('aplikasi', function ($appQ) use ($search) {
                         $appQ->where('nama_aplikasi', 'like', "%{$search}%")
+                            ->orWhere('deskripsi', 'like', "%{$search}%")
                             ->orWhereHas('instansi', function ($instQ) use ($search) {
-                                $instQ->where('nama_instansi', 'like', "%{$search}%");
+                                $instQ->where('nama_instansi', 'like', "%{$search}%")
+                                    ->orWhere('singkatan', 'like', "%{$search}%");
                             });
                     });
             });
         }
 
-        // Filter Status Proyek
+        // Filter Status Proyek / Siklus Hidup
         if ($request->filled('status')) {
-            $query->where('status', $request->input('status'));
+            $status = $request->input('status');
+            if ($status === 'testing') {
+                $query->whereIn('status', ['functional_testing', 'security_testing']);
+            } else {
+                $query->where('status', $status);
+            }
         }
 
         // Filter Instansi OPD
@@ -43,20 +52,11 @@ class ProjectController extends Controller
             });
         }
 
-        $projects = $query->orderByDesc('updated_at')->paginate(10)->withQueryString();
+        $perPage = 12;
+        $projects = $query->orderByDesc('updated_at')->paginate($perPage)->withQueryString();
         $instansis = Instansi::orderBy('nama_instansi')->get();
 
-        // Ringkasan Status
-        $counts = [
-            'total' => Project::count(),
-            'in_development' => Project::where('status', 'in_development')->count(),
-            'testing' => Project::whereIn('status', ['functional_testing', 'security_testing'])->count(),
-            'deployment' => Project::where('status', 'deployment')->count(),
-            'live' => Project::where('status', 'live')->count(),
-            'delayed' => Project::where('status', 'delayed')->count(),
-        ];
-
-        return view('eksekutif.project.index', compact('projects', 'instansis', 'counts'));
+        return view('eksekutif.project.index', compact('projects', 'instansis'));
     }
 
     /**
@@ -77,5 +77,15 @@ class ProjectController extends Controller
         ]);
 
         return view('eksekutif.project.show', compact('project'));
+    }
+
+    /**
+     * Ekspor seluruh katalog dan portofolio aplikasi ke Excel (.xls) format resmi Diskominfotik Riau.
+     */
+    public function export(Request $request, EksporAplikasiService $exportService): StreamedResponse
+    {
+        $filters = $request->only(['search', 'status', 'instansi_id']);
+
+        return $exportService->exportXls($filters);
     }
 }

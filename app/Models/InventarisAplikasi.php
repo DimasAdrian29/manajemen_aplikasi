@@ -23,6 +23,7 @@ class InventarisAplikasi extends Model
         'web' => 'Web',
         'mobile' => 'Mobile',
         'desktop' => 'Desktop',
+        'web_mobile' => 'Web & Mobile',
     ];
 
     public const JENIS_LAYANAN = [
@@ -67,6 +68,7 @@ class InventarisAplikasi extends Model
         'nomor_registrasi',
         'nama_aplikasi',
         'instansi_id',
+        'pengembang',
         'status',
         'aplikasi_pengganti_id',
         'is_aplikasi_pemprov',

@@ -253,7 +253,7 @@ class PortalTimPengembangTest extends TestCase
         $response->assertForbidden();
     }
 
-    public function test_user_dapat_melihat_agenda_rapat_dan_mengonfirmasi_presensi(): void
+    public function test_user_dapat_melihat_agenda_rapat(): void
     {
         $rapat = RapatProject::create([
             'project_id' => $this->project->id,
@@ -268,7 +268,6 @@ class PortalTimPengembangTest extends TestCase
         PesertaRapat::create([
             'rapat_project_id' => $rapat->id,
             'user_id' => $this->ketuaTim->id,
-            'status_kehadiran' => 'menunggu',
         ]);
 
         // Akses daftar rapat
@@ -279,22 +278,8 @@ class PortalTimPengembangTest extends TestCase
         // Akses detail rapat
         $responseShow = $this->actingAs($this->ketuaTim)->get(route('tim.rapat.show', $rapat));
         $responseShow->assertOk();
-        $responseShow->assertSee('Konfirmasi Kehadiran Presensi');
-
-        // Submit presensi
-        $responsePresensi = $this->actingAs($this->ketuaTim)
-            ->post(route('tim.rapat.presensi', $rapat), [
-                'status_kehadiran' => 'hadir',
-            ]);
-
-        $responsePresensi->assertRedirect();
-        $responsePresensi->assertSessionHas('success');
-
-        $this->assertDatabaseHas('peserta_rapat', [
-            'rapat_project_id' => $rapat->id,
-            'user_id' => $this->ketuaTim->id,
-            'status_kehadiran' => 'hadir',
-        ]);
+        $responseShow->assertSee('Pembahasan skema integrasi API OPD');
+        $responseShow->assertDontSee('Konfirmasi Kehadiran Presensi');
     }
 
     public function test_user_tanpa_role_tim_ditolak_akses_portal_tim(): void

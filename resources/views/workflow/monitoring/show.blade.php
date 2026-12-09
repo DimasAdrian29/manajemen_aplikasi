@@ -85,7 +85,7 @@
                 <span>{{ $project->tim->count() }} Anggota Ditugaskan</span>
             </div>
             <div class="text-[11px] text-slate-400 mt-1">
-                Ketua Tim: <strong class="text-slate-700">{{ $project->tim->firstWhere('peran', 'ketua')?->user->name ?? 'Belum ditentukan' }}</strong>
+                Ketua Tim: <strong class="text-slate-700">{{ $project->tim->firstWhere('peran', 'ketua_tim')?->user->name ?? $project->tim->firstWhere('peran', 'ketua')?->user->name ?? 'Belum ditentukan' }}</strong>
             </div>
         </div>
     </div>

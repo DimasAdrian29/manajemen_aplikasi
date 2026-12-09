@@ -263,7 +263,7 @@
                             </div>
                         </div>
                         <a href="{{ route('tim.rapat.show', $rapat) }}" class="px-2.5 py-1.5 rounded-lg bg-blue-50 text-[#0D47A1] hover:bg-blue-100 text-xs font-bold shrink-0 transition">
-                            Presensi
+                            Lihat Detail
                         </a>
                     </div>
                 @endforeach

@@ -257,7 +257,10 @@
             </div>
         </div>
 
-        @if($project->currentWorkflow)
+        @if(isset($deploymentWorkflow) && $deploymentWorkflow && $deploymentWorkflow->fields->isNotEmpty())
+            <!-- Parameter & Checklist Khusus Tahapan Master Workflow Deployment -->
+            <x-workflow-step-fields :workflow="$deploymentWorkflow" :workflowData="$workflowData ?? null" />
+        @elseif($project->currentWorkflow)
             <!-- Parameter & Checklist Khusus Tahapan Infrastruktur / Server Hosting -->
             <x-workflow-step-fields :workflow="$project->currentWorkflow" />
         @endif

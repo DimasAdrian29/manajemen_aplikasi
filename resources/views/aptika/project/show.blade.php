@@ -343,6 +343,16 @@
                 </div>
             @endforelse
         </div>
+
+        @if(isset($functionalWorkflow) && $functionalWorkflow && $functionalWorkflow->fields->isNotEmpty() && isset($functionalWorkflowData) && $functionalWorkflowData)
+            <div class="p-5 bg-slate-50/50 border-t border-slate-100">
+                <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[16px] text-emerald-600">checklist</span>
+                    <span>Parameter & Dokumen Master Workflow Uji Fungsional</span>
+                </h4>
+                <x-workflow-step-fields :workflow="$functionalWorkflow" :workflowData="$functionalWorkflowData" readonly />
+            </div>
+        @endif
     </div>
 
     <!-- Section 3: Hasil Audit Keamanan Informasi (CSIRT / Persandian) -->
@@ -419,6 +429,16 @@
                 </div>
             @endforelse
         </div>
+
+        @if(isset($securityWorkflow) && $securityWorkflow && $securityWorkflow->fields->isNotEmpty() && isset($securityWorkflowData) && $securityWorkflowData)
+            <div class="p-5 bg-slate-50/50 border-t border-slate-100">
+                <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[16px] text-blue-600">security</span>
+                    <span>Parameter & Dokumen Master Workflow Uji Keamanan CSIRT</span>
+                </h4>
+                <x-workflow-step-fields :workflow="$securityWorkflow" :workflowData="$securityWorkflowData" readonly />
+            </div>
+        @endif
     </div>
 
     <!-- Section 4: Rapat Koordinasi Terkait Proyek Ini -->
@@ -467,6 +487,76 @@
             @empty
                 <div class="p-8 text-center text-slate-400 text-xs">
                     Belum ada agenda rapat yang dijadwalkan pada proyek ini.
+                </div>
+            @endforelse
+        </div>
+    </div>
+
+    <!-- Section 5: Permohonan Kendala & Penundaan Proyek (Review Admin APTIKA) -->
+    <div class="rounded-2xl bg-white border border-slate-200/80 shadow-xs overflow-hidden">
+        <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+            <div>
+                <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <span class="material-symbols-outlined text-[18px] text-amber-600">pending_actions</span>
+                    <span>Kendala & Permohonan Penundaan Target Proyek</span>
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Laporan hambatan teknis yang diajukan oleh Tim Pengembang untuk ditelaah dan diputuskan oleh Tim APTIKA</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                {{ $project->penundaan->count() }} Laporan
+            </span>
+        </div>
+
+        <div class="divide-y divide-slate-100">
+            @forelse ($project->penundaan as $delay)
+                <div class="p-5 hover:bg-slate-50/50 transition space-y-3">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase
+                                @if ($delay->status === 'disetujui') bg-emerald-50 text-emerald-700 border border-emerald-200
+                                @elseif ($delay->status === 'ditolak') bg-slate-100 text-slate-700 border border-slate-200
+                                @else bg-amber-50 text-amber-700 border border-amber-200
+                                @endif">
+                                {{ $delay->status === 'diajukan' ? 'Menunggu Telaah APTIKA' : $delay->status }}
+                            </span>
+                            <span class="text-xs text-slate-400">
+                                Diajukan oleh <strong>{{ $delay->pengaju->name ?? 'Lead Developer' }}</strong> pada {{ $delay->created_at->format('d M Y, H:i') }} WIB
+                            </span>
+                        </div>
+
+                        @if ($delay->file_surat)
+                            <a href="{{ asset('storage/' . $delay->file_surat) }}" target="_blank" class="inline-flex items-center gap-1 text-xs font-bold text-[#0D47A1] hover:underline">
+                                <span class="material-symbols-outlined text-[15px]">picture_as_pdf</span>
+                                <span>Unduh Surat Kendala</span>
+                            </a>
+                        @endif
+                    </div>
+
+                    <div class="text-xs text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-200 leading-relaxed">
+                        <strong class="text-slate-900 block mb-1">Alasan Kendala / Hambatan Teknis:</strong>
+                        {{ $delay->alasan }}
+                    </div>
+
+                    @if ($delay->status === 'diajukan')
+                        <div class="flex items-center justify-end gap-2 pt-1">
+                            <button type="button" onclick="openModalApprovePenundaan({{ $delay->id }}, '{{ addslashes($project->nama_project) }}')" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1 shadow-xs cursor-pointer">
+                                <span class="material-symbols-outlined text-[16px]">check</span>
+                                <span>Setujui Penundaan</span>
+                            </button>
+
+                            <form method="POST" action="{{ route('aptika.penundaan.reject', $delay) }}" onsubmit="return confirm('Apakah Anda yakin ingin menolak permohonan penundaan ini? Status proyek akan dikembalikan ke status pengembangan aktif.')" class="inline">
+                                @csrf
+                                <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200 transition flex items-center gap-1 cursor-pointer">
+                                    <span class="material-symbols-outlined text-[16px]">close</span>
+                                    <span>Tolak</span>
+                                </button>
+                            </form>
+                        </div>
+                    @endif
+                </div>
+            @empty
+                <div class="p-8 text-center text-slate-400 text-xs">
+                    Tidak ada laporan kendala atau permohonan penundaan untuk proyek ini.
                 </div>
             @endforelse
         </div>
@@ -700,5 +790,59 @@
     function closeModalReviewDokumen() {
         document.getElementById('modalReviewDokumen').classList.add('hidden');
     }
+
+    function openModalApprovePenundaan(penundaanId, projectName) {
+        document.getElementById('modalPenundaanProjectName').textContent = projectName;
+        document.getElementById('formApprovePenundaan').action = `/aptika/penundaan/${penundaanId}/approve`;
+        document.getElementById('modalApprovePenundaan').classList.remove('hidden');
+    }
+
+    function closeModalApprovePenundaan() {
+        document.getElementById('modalApprovePenundaan').classList.add('hidden');
+    }
 </script>
+
+<!-- Modal Persetujuan Penundaan Proyek (Admin APTIKA) -->
+<div id="modalApprovePenundaan" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+        <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+            <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <span class="material-symbols-outlined text-emerald-600 text-[22px]">verified</span>
+                <span>Persetujuan Penundaan Proyek</span>
+            </h3>
+            <button type="button" onclick="closeModalApprovePenundaan()" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <span class="material-symbols-outlined text-[20px]">close</span>
+            </button>
+        </div>
+
+        <form id="formApprovePenundaan" method="POST" action="" class="p-6 space-y-4">
+            @csrf
+            <div>
+                <span class="text-xs font-bold text-slate-500 uppercase tracking-wider block">Proyek:</span>
+                <p id="modalPenundaanProjectName" class="text-sm font-bold text-slate-900 mt-0.5"></p>
+            </div>
+
+            <div>
+                <label for="tanggal_selesai_baru_aptika" class="block text-xs font-bold text-slate-700 mb-1">
+                    Target Tanggal Selesai Baru (Opsional):
+                </label>
+                <input type="date" id="tanggal_selesai_baru_aptika" name="tanggal_selesai_baru" min="{{ date('Y-m-d') }}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600">
+                <p class="text-[11px] text-slate-400 mt-1">Kosongkan jika hanya ingin mengonfirmasi status penundaan tanpa mengubah target rilis otomatis.</p>
+            </div>
+
+            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-900 text-xs leading-relaxed">
+                Menyetujui permohonan ini akan mengubah status proyek menjadi <strong>Delayed</strong> dan memberikan kelonggaran waktu bagi tim pengembang untuk menyelesaikan hambatan.
+            </div>
+
+            <div class="flex items-center justify-end gap-2.5 pt-2">
+                <button type="button" onclick="closeModalApprovePenundaan()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition cursor-pointer">
+                    Konfirmasi Persetujuan
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
 @endsection

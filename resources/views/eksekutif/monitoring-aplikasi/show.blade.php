@@ -15,6 +15,7 @@
     $sectionClass = 'bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden';
     $detail = [
         'Pengelola (OPD)' => $aplikasi->instansi?->nama_instansi,
+        'Pengembang' => $aplikasi->pengembang,
         'PIC Aplikasi' => $aplikasi->pic_aplikasi,
         'Platform' => InventarisAplikasi::PLATFORM[$aplikasi->platform] ?? null,
         'Jenis Layanan' => InventarisAplikasi::JENIS_LAYANAN[$aplikasi->jenis_layanan] ?? null,

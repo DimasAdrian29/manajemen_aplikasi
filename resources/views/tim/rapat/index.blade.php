@@ -18,7 +18,7 @@
             </div>
             <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">Rapat Proyek & Tim Pengembang</h2>
             <p class="text-xs sm:text-sm text-blue-100/80 mt-1 max-w-2xl leading-relaxed">
-                Daftar undangan rapat sprint, evaluasi teknis APTIKA, dan koordinasi keamanan CSIRT. Harap konfirmasikan status presensi kehadiran Anda sebelum agenda dimulai.
+                Daftar undangan rapat sprint, evaluasi teknis APTIKA, dan koordinasi keamanan CSIRT.
             </p>
         </div>
         <div class="shrink-0 flex items-center gap-2 bg-white/10 backdrop-blur-xs px-4 py-3 rounded-xl border border-white/15">
@@ -59,16 +59,12 @@
                             <th class="py-3.5 px-6">Nama Agenda Rapat</th>
                             <th class="py-3.5 px-6">Proyek Terkait</th>
                             <th class="py-3.5 px-6">Tempat / Ruang</th>
-                            <th class="py-3.5 px-6 text-center">Presensi Saya</th>
                             <th class="py-3.5 px-6 text-center">Status Rapat</th>
                             <th class="py-3.5 px-6 text-right">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-sm">
                         @foreach ($rapats as $rapat)
-                            @php
-                                $myPresensi = $rapat->peserta->first();
-                            @endphp
                             <tr class="hover:bg-slate-50/60 transition">
                                 <td class="py-4 px-6 text-xs whitespace-nowrap">
                                     <div class="font-bold text-slate-900">{{ $rapat->waktu_rapat ? $rapat->waktu_rapat->format('d M Y') : '-' }}</div>
@@ -95,29 +91,6 @@
                                     </div>
                                 </td>
                                 <td class="py-4 px-6 text-center whitespace-nowrap">
-                                    @if (!$myPresensi || empty($myPresensi->status_kehadiran))
-                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                                            <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
-                                            <span>Belum Konfirmasi</span>
-                                        </span>
-                                    @elseif ($myPresensi->status_kehadiran === 'hadir')
-                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                            <span class="material-symbols-outlined text-[14px]">check_circle</span>
-                                            <span>Hadir</span>
-                                        </span>
-                                    @elseif ($myPresensi->status_kehadiran === 'izin')
-                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
-                                            <span class="material-symbols-outlined text-[14px]">info</span>
-                                            <span>Izin</span>
-                                        </span>
-                                    @elseif ($myPresensi->status_kehadiran === 'tidak_hadir')
-                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                                            <span class="material-symbols-outlined text-[14px]">cancel</span>
-                                            <span>Tidak Hadir</span>
-                                        </span>
-                                    @endif
-                                </td>
-                                <td class="py-4 px-6 text-center whitespace-nowrap">
                                     @if ($rapat->status === 'dijadwalkan')
                                         <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
                                             <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
@@ -141,7 +114,7 @@
                                 </td>
                                 <td class="py-4 px-6 text-right whitespace-nowrap">
                                     <a href="{{ route('tim.rapat.show', $rapat) }}" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#0D47A1] text-xs font-semibold transition">
-                                        <span>Buka & Presensi</span>
+                                        <span>Lihat Detail</span>
                                         <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
                                     </a>
                                 </td>

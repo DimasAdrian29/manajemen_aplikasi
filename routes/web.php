@@ -9,7 +9,6 @@ use App\Http\Controllers\Aptika\RapatController as AptikaRapatController;
 use App\Http\Controllers\Aptika\TestingController as AptikaTestingController;
 use App\Http\Controllers\Aptika\WorkflowController as AptikaWorkflowController;
 use App\Http\Controllers\Auth\AuthController;
-use App\Http\Controllers\Eksekutif\AplikasiController as EksekutifAplikasiController;
 use App\Http\Controllers\Eksekutif\DashboardController as EksekutifDashboardController;
 use App\Http\Controllers\Eksekutif\LaporanController as EksekutifLaporanController;
 use App\Http\Controllers\Eksekutif\PenundaanController as EksekutifPenundaanController;
@@ -24,6 +23,7 @@ use App\Http\Controllers\Opd\PengajuanController as OpdPengajuanController;
 use App\Http\Controllers\Persandian\DashboardController as PersandianDashboardController;
 use App\Http\Controllers\Persandian\PengujianController as PersandianPengujianController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PublicAplikasiController;
 use App\Http\Controllers\Superadmin\AnggotaTimController;
 use App\Http\Controllers\Superadmin\AplikasiController;
 use App\Http\Controllers\Superadmin\DashboardController;
@@ -48,6 +48,10 @@ Route::get('/', function () {
 
     return redirect()->route('login');
 });
+
+// Direktori Aplikasi Publik (Di luar login / dapat diakses oleh umum maupun pengguna terautentikasi)
+Route::get('/katalog-aplikasi', [PublicAplikasiController::class, 'index'])
+    ->name('public.aplikasi.index');
 
 // Autentikasi & Pendaftaran Tamu (Guest)
 Route::middleware('guest')->group(function () {
@@ -108,6 +112,8 @@ Route::middleware(['auth', 'role_or_permission:admin_aptika|pengajuan.review|pro
         Route::patch('/project/{project}/status', [AptikaProjectController::class, 'updateStatus'])->name('project.status')->middleware('role_or_permission:admin_aptika|project.edit');
         Route::patch('/project/{project}/tim', [AptikaProjectController::class, 'updateTim'])->name('project.tim')->middleware('role_or_permission:admin_aptika|project.manage_tim');
         Route::patch('/project/{project}/dokumen/{dokumen}/review', [AptikaProjectController::class, 'reviewDokumen'])->name('project.dokumen.review')->middleware('role_or_permission:admin_aptika|project.review_dokumen');
+        Route::post('/penundaan/{penundaan}/approve', [AptikaProjectController::class, 'approvePenundaan'])->name('penundaan.approve')->middleware('role_or_permission:admin_aptika|eksekutif.penundaan.review');
+        Route::post('/penundaan/{penundaan}/reject', [AptikaProjectController::class, 'rejectPenundaan'])->name('penundaan.reject')->middleware('role_or_permission:admin_aptika|eksekutif.penundaan.review');
 
         // Uji Fungsional Aplikasi
         Route::resource('testing', AptikaTestingController::class)->only(['index'])->middleware('role_or_permission:admin_aptika|testing.fungsional.view');
@@ -199,29 +205,28 @@ Route::middleware(['auth', 'permission:pengajuan.view|pengajuan.create|master.ap
             ->name('aplikasi.index');
     });
 
-Route::middleware(['auth', 'role_or_permission:kepala_bidang|kepala_dinas|eksekutif.dashboard.view|eksekutif.penundaan.review|eksekutif.laporan.view|project.view'])
+Route::middleware(['auth', 'role_or_permission:kepala_bidang|kepala_dinas|eksekutif.dashboard.view|eksekutif.penundaan.view|eksekutif.laporan.view|project.view'])
     ->prefix('eksekutif')
     ->as('eksekutif.')
     ->group(function () {
         Route::get('/dashboard', [EksekutifDashboardController::class, 'index'])->name('dashboard')->middleware('role_or_permission:kepala_bidang|kepala_dinas|eksekutif.dashboard.view');
 
-        // Monitoring Portofolio Proyek
+        // Portofolio Aplikasi & Proyek Terpadu Daerah
         Route::get('/project', [EksekutifProjectController::class, 'index'])->name('project.index')->middleware('role_or_permission:kepala_bidang|kepala_dinas|project.view|eksekutif.dashboard.view');
+        Route::get('/project/export', [EksekutifProjectController::class, 'export'])->name('project.export')->middleware('role_or_permission:kepala_bidang|kepala_dinas|project.view|eksekutif.dashboard.view');
         Route::get('/project/{project}', [EksekutifProjectController::class, 'show'])->name('project.show')->middleware('role_or_permission:kepala_bidang|kepala_dinas|project.view|eksekutif.dashboard.view');
 
-        // Persetujuan / Approval Penundaan Proyek (Khusus/Diutamakan Kabid)
-        Route::get('/penundaan', [EksekutifPenundaanController::class, 'index'])->name('penundaan.index')->middleware('role_or_permission:kepala_bidang|kepala_dinas|eksekutif.penundaan.review');
-        Route::post('/penundaan/{penundaan}/approve', [EksekutifPenundaanController::class, 'approve'])->name('penundaan.approve')->middleware('role_or_permission:kepala_bidang|kepala_dinas|eksekutif.penundaan.review');
-        Route::post('/penundaan/{penundaan}/reject', [EksekutifPenundaanController::class, 'reject'])->name('penundaan.reject')->middleware('role_or_permission:kepala_bidang|kepala_dinas|eksekutif.penundaan.review');
+        // Monitoring Kendala & Penundaan Proyek (Murni Read-Only)
+        Route::get('/penundaan', [EksekutifPenundaanController::class, 'index'])->name('penundaan.index')->middleware('permission:eksekutif.penundaan.view');
 
-        // Katalog Aplikasi Daerah
-        Route::get('/aplikasi', [EksekutifAplikasiController::class, 'index'])->name('aplikasi.index')->middleware('role_or_permission:kepala_bidang|kepala_dinas|master.aplikasi.view');
+        // Katalog Aplikasi Daerah (Dialihkan ke Portofolio Aplikasi Terpadu)
+        Route::get('/aplikasi', fn () => redirect()->route('eksekutif.project.index', request()->query()))->name('aplikasi.index')->middleware('role_or_permission:kepala_bidang|kepala_dinas|master.aplikasi.view|project.view');
 
         // Laporan Eksekutif (Print-Ready)
         Route::get('/laporan', [EksekutifLaporanController::class, 'index'])->name('laporan.index')->middleware('role_or_permission:kepala_bidang|kepala_dinas|eksekutif.laporan.view');
     });
 
-Route::middleware(['auth', 'role_or_permission:ketua_tim|anggota_tim|project.view|project.update_progres|project.upload_dokumen|project.ajukan_penundaan|rapat.view|rapat.presensi'])
+Route::middleware(['auth', 'role_or_permission:ketua_tim|anggota_tim|project.view|project.update_progres|project.upload_dokumen|project.ajukan_penundaan|rapat.view'])
     ->prefix('tim')
     ->as('tim.')
     ->group(function () {
@@ -236,10 +241,9 @@ Route::middleware(['auth', 'role_or_permission:ketua_tim|anggota_tim|project.vie
         Route::post('/project/{project}/dokumen', [TimProjectController::class, 'storeDokumen'])->name('project.dokumen')->middleware('role_or_permission:ketua_tim|anggota_tim|project.upload_dokumen');
         Route::post('/project/{project}/penundaan', [TimProjectController::class, 'storePenundaan'])->name('project.penundaan')->middleware('role_or_permission:ketua_tim|anggota_tim|project.ajukan_penundaan');
 
-        // Rapat & Presensi
+        // Rapat & Notulensi
         Route::get('/rapat', [TimRapatController::class, 'index'])->name('rapat.index')->middleware('role_or_permission:ketua_tim|anggota_tim|rapat.view');
         Route::get('/rapat/{rapat}', [TimRapatController::class, 'show'])->name('rapat.show')->middleware('role_or_permission:ketua_tim|anggota_tim|rapat.view');
-        Route::post('/rapat/{rapat}/presensi', [TimRapatController::class, 'presensi'])->name('rapat.presensi')->middleware('role_or_permission:ketua_tim|anggota_tim|rapat.presensi');
     });
 
 // Antrean Tugas Alur Kerja Universal (Berlaku untuk seluruh peran sesuai alur tahapan aktif)

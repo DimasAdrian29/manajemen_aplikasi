@@ -7,16 +7,53 @@
 @section('content')
 <div class="space-y-6 max-w-5xl mx-auto">
 
-    <!-- Action Bar for Printing (Hidden when printed) -->
-    <div class="flex items-center justify-between no-print bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-        <div>
-            <h2 class="text-sm font-bold text-slate-900">Format Laporan Siap Cetak (Executive Summary)</h2>
-            <p class="text-xs text-slate-500 mt-0.5">Dokumen rekapitulasi portofolio aplikasi daerah untuk laporan pimpinan daerah dan rapat evaluasi SPBE.</p>
+    <!-- Action Bar for Printing & Customizing Signature (Hidden when printed) -->
+    <div class="no-print bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <h2 class="text-sm font-bold text-slate-900">Format Laporan Siap Cetak (Executive Summary)</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Dokumen rekapitulasi portofolio aplikasi daerah untuk laporan pimpinan daerah dan rapat evaluasi SPBE.</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <a href="{{ route('eksekutif.project.export') }}" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-2 shadow-xs cursor-pointer" title="Unduh data aplikasi format resmi Diskominfotik Riau (.xls rapi siap laporan)">
+                    <span class="material-symbols-outlined text-[18px]">table_view</span>
+                    <span>Ekspor Excel (.xls)</span>
+                </a>
+                <button type="button" onclick="window.print()" class="px-4 py-2.5 rounded-xl bg-[#0D47A1] hover:bg-[#165eae] text-white text-xs font-bold transition flex items-center gap-2 shadow-sm shadow-[#0D47A1]/20 cursor-pointer">
+                    <span class="material-symbols-outlined text-[18px]">print</span>
+                    <span>Cetak / Unduh PDF</span>
+                </button>
+            </div>
         </div>
-        <button type="button" onclick="window.print()" class="px-4 py-2.5 rounded-xl bg-[#0D47A1] hover:bg-[#165eae] text-white text-xs font-bold transition flex items-center gap-2 shadow-sm shadow-[#0D47A1]/20 cursor-pointer">
-            <span class="material-symbols-outlined text-[18px]">print</span>
-            <span>Cetak / Unduh PDF</span>
-        </button>
+
+        <!-- Panel Kustomisasi Data Penandatangan (Kepala Dinas & NIP) -->
+        <div class="pt-3 border-t border-slate-100">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[16px] text-[#0D47A1]">edit_document</span>
+                    <span>Sesuaikan Data Penandatangan (Kepala Dinas) untuk Cetak / PDF</span>
+                </span>
+                <span class="text-[11px] text-slate-400">Data otomatis terupdate ke lembar tanda tangan di bawah</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Nama Kepala Dinas / Pejabat</label>
+                    <input type="text" id="inputNamaPejabat" value="Dr. H. Ikhwan Ridwan, S.H., M.Si." class="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D47A1]/20 focus:border-[#0D47A1]">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">NIP Pejabat</label>
+                    <input type="text" id="inputNipPejabat" value="19680512 199303 1 004" class="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D47A1]/20 focus:border-[#0D47A1]">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Pangkat / Golongan</label>
+                    <input type="text" id="inputPangkatPejabat" value="Pembina Utama Madya" class="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D47A1]/20 focus:border-[#0D47A1]">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Kota &amp; Tanggal Dokumen</label>
+                    <input type="text" id="inputTanggalDokumen" value="Pekanbaru, {{ now()->translatedFormat('d F Y') }}" class="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D47A1]/20 focus:border-[#0D47A1]">
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Formal Printable Document Sheet -->
@@ -172,16 +209,85 @@
 
         <!-- Bagian Tanda Tangan Pimpinan Eksekutif -->
         <div class="pt-8 flex justify-end">
-            <div class="text-center w-72 text-xs space-y-1">
-                <div>Pekanbaru, {{ date('d F Y') }}</div>
+            <div class="text-center w-80 text-xs space-y-1">
+                <div id="displayTanggalDokumen">Pekanbaru, {{ now()->translatedFormat('d F Y') }}</div>
                 <div class="font-bold">Kepala Dinas Komunikasi, Informatika dan Statistik Provinsi Riau</div>
                 <div class="h-20"></div>
-                <div class="font-bold underline text-slate-900">Dr. H. Ikhwan Ridwan, S.H., M.Si.</div>
-                <div class="text-slate-500">Pembina Utama Madya / NIP. 19680512 199303 1 004</div>
+                <div id="displayNamaPejabat" class="font-bold underline text-slate-900 text-sm">Dr. H. Ikhwan Ridwan, S.H., M.Si.</div>
+                <div id="displayNipPejabat" class="text-slate-600">Pembina Utama Madya / NIP. 19680512 199303 1 004</div>
             </div>
         </div>
 
     </div>
 
 </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const inputNama = document.getElementById('inputNamaPejabat');
+        const inputNip = document.getElementById('inputNipPejabat');
+        const inputPangkat = document.getElementById('inputPangkatPejabat');
+        const inputTanggal = document.getElementById('inputTanggalDokumen');
+
+        const displayNama = document.getElementById('displayNamaPejabat');
+        const displayNip = document.getElementById('displayNipPejabat');
+        const displayTanggal = document.getElementById('displayTanggalDokumen');
+
+        function updateSignature() {
+            if (!inputNama || !displayNama) return;
+
+            const nama = inputNama.value.trim() || 'Dr. H. Ikhwan Ridwan, S.H., M.Si.';
+            const nip = inputNip.value.trim();
+            const pangkat = inputPangkat.value.trim();
+            const tgl = inputTanggal.value.trim() || 'Pekanbaru';
+
+            displayNama.textContent = nama;
+            displayTanggal.textContent = tgl;
+
+            if (pangkat && nip) {
+                displayNip.textContent = `${pangkat} / NIP. ${nip}`;
+            } else if (nip) {
+                displayNip.textContent = `NIP. ${nip}`;
+            } else if (pangkat) {
+                displayNip.textContent = pangkat;
+            } else {
+                displayNip.textContent = '';
+            }
+
+            try {
+                localStorage.setItem('simbangda_kadis_nama', nama);
+                localStorage.setItem('simbangda_kadis_nip', nip);
+                localStorage.setItem('simbangda_kadis_pangkat', pangkat);
+                localStorage.setItem('simbangda_kadis_tanggal', tgl);
+            } catch (e) {
+                // Ignore localStorage errors
+            }
+        }
+
+        // Muat nilai tersimpan sebelumnya jika ada
+        try {
+            if (localStorage.getItem('simbangda_kadis_nama')) {
+                inputNama.value = localStorage.getItem('simbangda_kadis_nama');
+            }
+            if (localStorage.getItem('simbangda_kadis_nip')) {
+                inputNip.value = localStorage.getItem('simbangda_kadis_nip');
+            }
+            if (localStorage.getItem('simbangda_kadis_pangkat')) {
+                inputPangkat.value = localStorage.getItem('simbangda_kadis_pangkat');
+            }
+            if (localStorage.getItem('simbangda_kadis_tanggal')) {
+                inputTanggal.value = localStorage.getItem('simbangda_kadis_tanggal');
+            }
+        } catch (e) {
+            // Ignore localStorage errors
+        }
+
+        updateSignature();
+
+        inputNama.addEventListener('input', updateSignature);
+        inputNip.addEventListener('input', updateSignature);
+        inputPangkat.addEventListener('input', updateSignature);
+        inputTanggal.addEventListener('input', updateSignature);
+    });
+</script>
 @endsection

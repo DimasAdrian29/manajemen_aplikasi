@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Infrastruktur;
 use App\Http\Controllers\Controller;
 use App\Models\Pengajuan;
 use App\Models\RiwayatHosting;
+use App\Notifications\WorkflowTaskCompletedNotification;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -142,6 +143,18 @@ class PenonaktifanController extends Controller
                     ($validated['catatan'] ? ' Catatan: '.$validated['catatan'] : ''),
             ]);
         });
+
+        // Di luar DB::transaction: Kirim notifikasi konfirmasi ke pelaksana penonaktifan
+        $actor = auth()->user();
+        if ($actor) {
+            $actorSummary = $actor->getPendingWorkflowTasksSummary();
+            $actor->notify(new WorkflowTaskCompletedNotification(
+                namaTahapanSelesai: 'Eksekusi Penonaktifan Server & Sistem',
+                namaProyek: $pengajuan->nama_aplikasi ?? $pengajuan->kode_pengajuan,
+                summaryTugasBelumSelesai: $actorSummary,
+                projectId: null,
+            ));
+        }
 
         return redirect()
             ->route('infrastruktur.penonaktifan.index')

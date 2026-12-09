@@ -50,16 +50,6 @@
                     <span>Surat Undangan</span>
                 </a>
             @endif
-            @if ($rapat->status === 'dijadwalkan')
-                <form method="POST" action="{{ route('aptika.rapat.reminder', $rapat) }}" onsubmit="return confirm('Kirim reminder rapat melalui Telegram ke seluruh peserta sekarang?')">
-                    @csrf
-                    @method('PATCH')
-                    <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition flex items-center gap-1.5 cursor-pointer">
-                        <span class="material-symbols-outlined text-[16px]">send</span>
-                        <span>Kirim Reminder Telegram</span>
-                    </button>
-                </form>
-            @endif
         </div>
     </div>
 
@@ -120,13 +110,8 @@
                     </div>
 
                     <div class="flex items-center gap-3">
-                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold
-                            @if ($p->status_kehadiran === 'hadir') bg-emerald-50 text-emerald-700 border border-emerald-200
-                            @elseif ($p->status_kehadiran === 'izin') bg-amber-50 text-amber-700 border border-amber-200
-                            @elseif ($p->status_kehadiran === 'tidak_hadir') bg-rose-50 text-rose-700 border border-rose-200
-                            @else bg-slate-100 text-slate-600 border border-slate-200
-                            @endif">
-                            {{ ucfirst(str_replace('_', ' ', $p->status_kehadiran)) }}
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                            {{ $p->user->roles->first()?->name ? ucwords(str_replace('_', ' ', $p->user->roles->first()->name)) : 'Peserta' }}
                         </span>
                     </div>
                 </div>
@@ -148,7 +133,7 @@
             <p class="text-xs text-slate-500 mt-0.5">Catat hasil kesepakatan rapat, tindak lanjut, dan unggah foto/arsip dokumentasi.</p>
         </div>
 
-        <form method="POST" action="{{ route('aptika.rapat.notulensi', $rapat) }}" enctype="multipart/form-data" class="space-y-6">
+        <form id="formNotulensiRapat" method="POST" action="{{ route('aptika.rapat.notulensi', $rapat) }}" enctype="multipart/form-data" class="space-y-6">
             @csrf
             @method('PATCH')
 
@@ -198,25 +183,15 @@
                 @enderror
             </div>
 
-            <!-- Status Rapat -->
-            <div>
-                <label for="status" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                    Status Rapat
-                </label>
-                <select 
-                    name="status" 
-                    id="status" 
-                    class="block w-full sm:w-64 px-3.5 py-2.5 bg-slate-50/50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D47A1]/20 focus:border-[#0D47A1]"
-                >
-                    <option value="dijadwalkan" {{ $rapat->status === 'dijadwalkan' ? 'selected' : '' }}>Masih Dijadwalkan</option>
-                    <option value="selesai" {{ $rapat->status === 'selesai' ? 'selected' : '' }}>Rapat Telah Selesai</option>
-                    <option value="dibatalkan" {{ $rapat->status === 'dibatalkan' ? 'selected' : '' }}>Dibatalkan</option>
-                </select>
+            <!-- Info Status Otomatis Selesai & Kirim Notulensi -->
+            <div class="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200/80 text-xs text-blue-900 flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-[18px] text-[#0D47A1]">check_circle</span>
+                <span>Menyimpan notulensi &amp; dokumentasi akan secara otomatis mengubah status rapat menjadi <strong>Selesai</strong> dan mendistribusikan berkas/hasil pembahasan ke seluruh peserta (Telegram &amp; Portal).</span>
             </div>
 
             <!-- Submit Group -->
             <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
-                <button type="submit" class="px-6 py-2.5 rounded-xl bg-[#0D47A1] hover:bg-[#165eae] text-white text-sm font-bold shadow-md shadow-[#0D47A1]/20 transition flex items-center gap-2 cursor-pointer">
+                <button type="submit" id="btnSubmitNotulensi" class="px-6 py-2.5 rounded-xl bg-[#0D47A1] hover:bg-[#165eae] text-white text-sm font-bold shadow-md shadow-[#0D47A1]/20 transition flex items-center gap-2 cursor-pointer">
                     <span class="material-symbols-outlined text-[18px]">save</span>
                     <span>Simpan Notulensi & Dokumentasi</span>
                 </button>
@@ -224,4 +199,27 @@
         </form>
     </div>
 </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const formNotulensi = document.getElementById('formNotulensiRapat');
+        if (formNotulensi) {
+            formNotulensi.addEventListener('submit', function () {
+                const btn = document.getElementById('btnSubmitNotulensi');
+                if (btn) {
+                    btn.style.pointerEvents = 'none';
+                    btn.classList.add('opacity-80');
+                    btn.innerHTML = `
+                        <svg class="animate-spin h-4 w-4 text-white inline-block mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span>Menyimpan &amp; Mengirim Notulensi ke Telegram...</span>
+                    `;
+                    setTimeout(() => { btn.disabled = true; }, 10);
+                }
+            });
+        }
+    });
+</script>
 @endsection

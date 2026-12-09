@@ -83,27 +83,7 @@ class WorkflowTaskController extends Controller
             'currentWorkflow.workflow.role',
             'currentWorkflow.workflow.fields',
             'tim.user',
-        ])
-            ->whereNotNull('current_workflow_id')
-            ->where('status', '!=', 'live');
-
-        // Jika bukan superadmin, filter proyek yang aktif di peran pengguna
-        if (! $isSuperadmin) {
-            $projectQuery->where(function ($q) use ($userRoleIds, $user) {
-                // Sesuai role penanggung jawab tahapan aktif
-                $q->whereHas('currentWorkflow.workflow', function ($wfQ) use ($userRoleIds) {
-                    $wfQ->whereIn('role_id', $userRoleIds);
-                });
-
-                // Khusus Tim Pengembang: mencakup proyek di mana user terdaftar sebagai personil
-                if ($user->hasRole('ketua_tim') || $user->hasRole('anggota_tim')) {
-                    $q->orWhere(function ($timQ) use ($user) {
-                        $timQ->whereHas('tim', fn ($t) => $t->where('user_id', $user->id))
-                            ->whereIn('status', ['initiated', 'in_development']);
-                    });
-                }
-            });
-        }
+        ])->assignedToUserTasks($user);
 
         if ($search) {
             $projectQuery->where(function ($q) use ($search) {
@@ -150,6 +130,21 @@ class WorkflowTaskController extends Controller
         if ($assignedRoleId && ! $user->roles->contains('id', $assignedRoleId) && ! $isSuperadmin) {
             $roleName = $workflow->role?->name ?? 'peran lain';
             abort(403, "Akses ditolak. Tahapan '{$workflow->nama}' ditugaskan secara khusus untuk peran '{$roleName}'.");
+        }
+
+        // Khusus peran Tim Pengembang: harus terdaftar sebagai personil proyek
+        $isDevRole = in_array($workflow->role?->name, ['ketua_tim', 'anggota_tim'], true)
+            || in_array($workflow->slug, ['in_development', 'pengerjaan', 'pengembangan', 'pelaksanaan'], true);
+        if ($isDevRole && ! $isSuperadmin && ! $project->tim()->where('user_id', $user->id)->exists()) {
+            abort(403, 'Akses Ditolak: Anda tidak terdaftar sebagai personil pengembang pada proyek ini.');
+        }
+
+        // Khusus peran OPD: harus instansi yang bersangkutan
+        if ($workflow->role?->name === 'opd' && ! $isSuperadmin) {
+            $projectInstansiId = $project->aplikasi?->instansi_id ?? $project->pengajuan?->instansi_id;
+            if ($projectInstansiId !== $user->instansi_id) {
+                abort(403, 'Akses Ditolak: Proyek ini bukan milik instansi Anda.');
+            }
         }
 
         // SMART REDIRECT: Arahkan langsung ke halaman modul resmi jika belum meminta tampilan fallback
@@ -215,6 +210,23 @@ class WorkflowTaskController extends Controller
             abort(403, 'Anda tidak memiliki hak otorisasi untuk menyelesaikan tahapan alur ini.');
         }
 
+        $isSuperadmin = $user->hasRole('superadmin');
+
+        // Khusus peran Tim Pengembang: harus terdaftar sebagai personil proyek
+        $isDevRole = in_array($workflow->role?->name, ['ketua_tim', 'anggota_tim'], true)
+            || in_array($workflow->slug, ['in_development', 'pengerjaan', 'pengembangan', 'pelaksanaan'], true);
+        if ($isDevRole && ! $isSuperadmin && ! $project->tim()->where('user_id', $user->id)->exists()) {
+            abort(403, 'Akses Ditolak: Anda tidak terdaftar sebagai personil pengembang pada proyek ini.');
+        }
+
+        // Khusus peran OPD: harus instansi yang bersangkutan
+        if ($workflow->role?->name === 'opd' && ! $isSuperadmin) {
+            $projectInstansiId = $project->aplikasi?->instansi_id ?? $project->pengajuan?->instansi_id;
+            if ($projectInstansiId !== $user->instansi_id) {
+                abort(403, 'Akses Ditolak: Proyek ini bukan milik instansi Anda.');
+            }
+        }
+
         // Validasi field yang berstatus wajib
         $requiredTextFields = $workflow->fields->where('wajib', true)->whereIn('tipe', ['text', 'checklist']);
         $rules = [
@@ -268,6 +280,15 @@ class WorkflowTaskController extends Controller
 
         if ($assignedRoleId && ! $user->roles->contains('id', $assignedRoleId) && ! $user->hasRole('superadmin')) {
             abort(403, 'Anda tidak memiliki hak otorisasi untuk mengembalikan proyek ini.');
+        }
+
+        $isSuperadmin = $user->hasRole('superadmin');
+
+        // Khusus peran Tim Pengembang: harus terdaftar sebagai personil proyek
+        $isDevRole = in_array($workflow?->role?->name, ['ketua_tim', 'anggota_tim'], true)
+            || in_array($workflow?->slug, ['in_development', 'pengerjaan', 'pengembangan', 'pelaksanaan'], true);
+        if ($isDevRole && ! $isSuperadmin && ! $project->tim()->where('user_id', $user->id)->exists()) {
+            abort(403, 'Akses Ditolak: Anda tidak terdaftar sebagai personil pengembang pada proyek ini.');
         }
 
         $validated = $request->validate([

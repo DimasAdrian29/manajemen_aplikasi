@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Eksekutif;
 use App\Http\Controllers\Controller;
 use App\Models\Aplikasi;
 use App\Models\Instansi;
+use App\Models\InventarisAplikasi;
+use App\Models\Layanan;
+use App\Models\Pengajuan;
 use App\Models\Penundaan;
 use App\Models\Project;
 use App\Models\RapatProject;
@@ -24,8 +27,8 @@ class DashboardController extends Controller
         // Statistik Makro Aplikasi Daerah
         $totalAplikasi = Aplikasi::count();
         $aplikasiAktif = Aplikasi::where('status', 'aktif')->count();
-        $aplikasiPengembangan = Aplikasi::where('status', 'dalam_pengembangan')->count();
-        $aplikasiNonaktif = Aplikasi::where('status', 'tidak_aktif')->count();
+        $aplikasiPengembangan = Aplikasi::where('status', 'pengembangan')->count();
+        $aplikasiNonaktif = Aplikasi::where('status', 'nonaktif')->count();
 
         // Statistik Portofolio Proyek
         $totalProjects = Project::count();
@@ -46,25 +49,41 @@ class DashboardController extends Controller
             'deployment',
         ])->avg('progres_total') ?? 0);
 
-        // Permohonan Penundaan yang Memerlukan Disposisi / Approval
+        // Permohonan Penundaan Terdaftar (hanya hitungan statistik, tanpa alur aksi pimpinan)
         $penundaanPendingCount = Penundaan::where('status', 'diajukan')->count();
-        $penundaanTerbaru = Penundaan::where('status', 'diajukan')
-            ->with(['project.aplikasi.instansi', 'pengaju'])
-            ->latest()
-            ->take(5)
-            ->get();
 
-        // Daftar Proyek Aktif untuk Monitoring Cepat
-        $proyekTerbaru = Project::with(['aplikasi.instansi', 'tim.user'])
-            ->latest()
-            ->take(6)
+        // Grafik A: Distribusi Aplikasi Berdasarkan Jenis Layanan (Inventaris)
+        $layananPublikCount = InventarisAplikasi::where('jenis_layanan', 'publik')->count();
+        $layananPemerintahanCount = InventarisAplikasi::where('jenis_layanan', 'pemerintahan')->count();
+        $layananLainnyaCount = InventarisAplikasi::where(function ($q) {
+            $q->whereNull('jenis_layanan')
+                ->orWhereNotIn('jenis_layanan', ['publik', 'pemerintahan']);
+        })->count();
+        $totalLayananApp = $layananPublikCount + $layananPemerintahanCount + $layananLainnyaCount;
+        $persenPublik = $totalLayananApp > 0 ? round(($layananPublikCount / $totalLayananApp) * 100, 1) : 0;
+        $persenPemerintahan = $totalLayananApp > 0 ? round(($layananPemerintahanCount / $totalLayananApp) * 100, 1) : 0;
+        $persenLainnya = $totalLayananApp > 0 ? round(($layananLainnyaCount / $totalLayananApp) * 100, 1) : 0;
+        $maxSpbe = max($layananPublikCount, $layananPemerintahanCount, $layananLainnyaCount, 1);
+
+        // Grafik B: Distribusi Pengajuan Berdasarkan Jenis Layanan Pendaftaran (Dinamis sesuai custom APTIKA)
+        $distribusiPengajuan = Layanan::withCount('pengajuans')
+            ->orderBy('urutan')
             ->get();
+        $pengajuanTanpaLayananCount = Pengajuan::whereNull('layanan_id')->count();
+        $totalPengajuan = Pengajuan::count();
+        $maxPengajuan = max((int) ($distribusiPengajuan->max('pengajuans_count') ?? 0), $pengajuanTanpaLayananCount, 1);
+
+        $distribusiPengajuan->each(function ($item) use ($totalPengajuan) {
+            $item->persentase = $totalPengajuan > 0 ? round(($item->pengajuans_count / $totalPengajuan) * 100, 1) : 0;
+        });
+        $persenPengajuanTanpaLayanan = $totalPengajuan > 0 ? round(($pengajuanTanpaLayananCount / $totalPengajuan) * 100, 1) : 0;
 
         // Sebaran Aplikasi per OPD (Top 6 Instansi)
         $sebaranOpd = Instansi::withCount('aplikasi')
             ->orderByDesc('aplikasi_count')
             ->take(6)
             ->get();
+        $maxOpdCount = (int) ($sebaranOpd->max('aplikasi_count') ?: 1);
 
         // Agenda Rapat Koordinasi Mendatang
         $rapatMendatang = RapatProject::with(['project.aplikasi'])
@@ -86,9 +105,21 @@ class DashboardController extends Controller
             'projectsTertunda',
             'avgProgres',
             'penundaanPendingCount',
-            'penundaanTerbaru',
-            'proyekTerbaru',
+            'layananPublikCount',
+            'layananPemerintahanCount',
+            'layananLainnyaCount',
+            'totalLayananApp',
+            'persenPublik',
+            'persenPemerintahan',
+            'persenLainnya',
+            'maxSpbe',
+            'distribusiPengajuan',
+            'pengajuanTanpaLayananCount',
+            'totalPengajuan',
+            'persenPengajuanTanpaLayanan',
+            'maxPengajuan',
             'sebaranOpd',
+            'maxOpdCount',
             'rapatMendatang'
         ));
     }

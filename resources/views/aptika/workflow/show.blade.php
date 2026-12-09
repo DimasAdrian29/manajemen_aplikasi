@@ -63,6 +63,63 @@
         @endif
     </div>
 
+    @php
+        $dedicatedMenus = [
+            'functional_testing' => [
+                'title' => 'Terkoneksi ke Menu Uji Fungsional Aplikasi (APTIKA)',
+                'desc' => 'Field input yang dikonfigurasi di bawah ini secara otomatis menjadi formulir dinamis pada modul Audit & Uji Fungsional Sistem (/aptika/testing). Penguji APTIKA akan memvalidasi checklist dan berkas ini sebelum meluluskan pengujian.',
+                'icon' => 'fact_check',
+                'bg_card' => 'bg-emerald-50 border-emerald-200 text-emerald-900',
+                'bg_icon' => 'bg-emerald-100 text-emerald-700',
+                'text_desc' => 'text-emerald-800/80',
+                'btn_class' => 'border-emerald-200 text-emerald-700 hover:bg-emerald-100/60',
+                'route' => route('aptika.testing.index'),
+                'btn_text' => 'Lihat Menu Uji Fungsional',
+            ],
+            'security_testing' => [
+                'title' => 'Terkoneksi ke Menu Uji Keamanan Siber CSIRT (Persandian)',
+                'desc' => 'Field input yang dikonfigurasi di bawah ini secara otomatis menjadi formulir dinamis pada modul Pengujian Keamanan Siber CSIRT (/persandian/pengujian). Auditor CSIRT akan memeriksa checklist dan mengunggah dokumen pengujian sesuai konfigurasi ini.',
+                'icon' => 'security',
+                'bg_card' => 'bg-blue-50 border-blue-200 text-blue-900',
+                'bg_icon' => 'bg-blue-100 text-blue-700',
+                'text_desc' => 'text-blue-800/80',
+                'btn_class' => 'border-blue-200 text-blue-700 hover:bg-blue-100/60',
+                'route' => route('persandian.pengujian.index'),
+                'btn_text' => 'Lihat Menu CSIRT',
+            ],
+            'deployment' => [
+                'title' => 'Terkoneksi ke Menu Deployment & Go-Live (Infrastruktur TIK)',
+                'desc' => 'Field input yang dikonfigurasi di bawah ini secara otomatis menjadi formulir dinamis pada modul Antrean Deployment Server (/infrastruktur/deployment). Tim Infrastruktur wajib melengkapi checklist dan berkas yang Anda tetapkan sebelum aplikasi menjadi LIVE.',
+                'icon' => 'cloud_done',
+                'bg_card' => 'bg-indigo-50 border-indigo-200 text-indigo-900',
+                'bg_icon' => 'bg-indigo-100 text-indigo-700',
+                'text_desc' => 'text-indigo-800/80',
+                'btn_class' => 'border-indigo-200 text-indigo-700 hover:bg-indigo-100/60',
+                'route' => route('infrastruktur.deployment.index'),
+                'btn_text' => 'Lihat Antrean Deployment',
+            ],
+        ];
+        $dedicated = $dedicatedMenus[$workflow->slug] ?? null;
+    @endphp
+
+    @if ($dedicated)
+        <div class="p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 {{ $dedicated['bg_card'] }}">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 {{ $dedicated['bg_icon'] }}">
+                    <span class="material-symbols-outlined text-[22px]">{{ $dedicated['icon'] }}</span>
+                </div>
+                <div>
+                    <h4 class="text-xs font-bold">{{ $dedicated['title'] }}</h4>
+                    <p class="text-xs {{ $dedicated['text_desc'] }} mt-0.5 leading-relaxed">{{ $dedicated['desc'] }}</p>
+                </div>
+            </div>
+            <a href="{{ $dedicated['route'] }}" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border text-xs font-bold transition shadow-xs {{ $dedicated['btn_class'] }}">
+                <span>{{ $dedicated['btn_text'] }}</span>
+                <span class="material-symbols-outlined text-[15px]">arrow_forward</span>
+            </a>
+        </div>
+    @endif
+
     <!-- Fields Configuration Card -->
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
         <div class="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

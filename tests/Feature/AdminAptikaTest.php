@@ -9,10 +9,13 @@ use App\Models\Pengajuan;
 use App\Models\Project;
 use App\Models\RapatProject;
 use App\Models\User;
+use App\Models\Workflow;
 use App\Notifications\UndanganRapatNotification;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AdminAptikaTest extends TestCase
@@ -36,8 +39,8 @@ class AdminAptikaTest extends TestCase
 
         $this->adminAptika = User::where('username', 'admin_aptika')->first();
         $this->opdUser = User::where('username', 'opd_dinkes')->first();
-        $this->ketuaTim = User::where('username', 'ahmad_lead')->first();
-        $this->anggotaTim = User::where('username', 'bambang_dev')->first();
+        $this->ketuaTim = User::where('username', 'miskal_dev')->first();
+        $this->anggotaTim = User::where('username', 'hendra_lase')->first();
         $this->dinkes = Instansi::where('nama_instansi', 'like', '%Kesehatan%')->first();
     }
 
@@ -175,11 +178,33 @@ class AdminAptikaTest extends TestCase
             'progres_total' => 60,
         ]);
 
+        Storage::fake('public');
+
+        $workflow = Workflow::where('slug', 'functional_testing')->with('fields')->first();
+        $workflowFields = [];
+        $workflowFiles = [];
+        if ($workflow) {
+            foreach ($workflow->fields as $field) {
+                if (! $field->wajib) {
+                    continue;
+                }
+                if ($field->tipe === 'file_upload') {
+                    $workflowFiles[$field->id] = UploadedFile::fake()->create("bauf_{$field->id}.pdf", 200, 'application/pdf');
+                } elseif ($field->tipe === 'checklist') {
+                    $workflowFields[$field->id] = '1';
+                } else {
+                    $workflowFields[$field->id] = 'Terverifikasi';
+                }
+            }
+        }
+
         $response = $this->actingAs($this->adminAptika)->post(route('aptika.testing.store'), [
             'project_id' => $project->id,
             'tanggal_testing' => '2026-10-05',
             'status_validasi' => 'lulus',
             'catatan_validasi' => 'Seluruh modul CRUD dan hak akses pengguna berfungsi dengan baik.',
+            'workflow_fields' => $workflowFields,
+            'workflow_files' => $workflowFiles,
         ]);
 
         $response->assertRedirect(route('aptika.testing.index'));

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Persandian\PengujianKeamananRequest;
 use App\Models\PengujianKeamanan;
 use App\Models\Project;
+use App\Models\Workflow;
 use App\Notifications\HasilUjiKeamananNotification;
 use App\Services\Workflow\WorkflowTransitionService;
 use Illuminate\Contracts\View\View;
@@ -62,14 +63,25 @@ class PengujianController extends Controller
 
         $project->load([
             'aplikasi.instansi',
-            'pengajuan',
+            'pengajuan.workflowData.fieldData.workflowField',
             'tim.user',
             'testingAplikasi',
             'pengujianKeamanan.tester',
             'currentWorkflow.workflow.fields',
         ]);
 
-        return view('persandian.pengujian.create', compact('project'));
+        $securityWorkflow = Workflow::where('slug', 'security_testing')
+            ->with(['fields' => fn ($q) => $q->orderBy('urutan')->with('masterDokumen')])
+            ->first();
+
+        $workflowData = null;
+        if ($project->pengajuan) {
+            $workflowData = $project->pengajuan->workflowData
+                ->firstWhere('layananWorkflow.workflow.slug', 'security_testing')
+                ?? $project->pengajuan->workflowData->firstWhere('layanan_workflow_id', $project->current_workflow_id);
+        }
+
+        return view('persandian.pengujian.create', compact('project', 'securityWorkflow', 'workflowData'));
     }
 
     /**
@@ -84,6 +96,43 @@ class PengujianController extends Controller
         }
 
         $validated = $request->validated();
+
+        $securityWorkflow = Workflow::where('slug', 'security_testing')->with('fields')->first();
+
+        // Validasi field wajib dari Master Workflow jika hasil audit adalah 'lulus'
+        if ($securityWorkflow && $validated['hasil'] === 'lulus') {
+            $dynamicRules = [];
+            $dynamicMessages = [];
+
+            $existingFieldIds = collect();
+            if ($project->pengajuan) {
+                $existingWfData = $project->pengajuan->workflowData
+                    ->firstWhere('layananWorkflow.workflow_id', $securityWorkflow->id);
+                if ($existingWfData) {
+                    $existingFieldIds = $existingWfData->fieldData
+                        ->whereNotNull('file_path')
+                        ->pluck('workflow_field_id');
+                }
+            }
+
+            foreach ($securityWorkflow->fields as $field) {
+                if ($field->wajib) {
+                    if ($field->tipe === 'file_upload') {
+                        if (! $existingFieldIds->contains($field->id) && ! $request->hasFile("workflow_files.{$field->id}")) {
+                            $dynamicRules["workflow_files.{$field->id}"] = ['required', 'file', 'max:20480'];
+                            $dynamicMessages["workflow_files.{$field->id}.required"] = "Berkas persyaratan CSIRT '{$field->label}' wajib diunggah.";
+                        }
+                    } else {
+                        $dynamicRules["workflow_fields.{$field->id}"] = ['required'];
+                        $dynamicMessages["workflow_fields.{$field->id}.required"] = "Parameter evaluasi CSIRT '{$field->label}' wajib diisi atau dicentang.";
+                    }
+                }
+            }
+
+            if (! empty($dynamicRules)) {
+                $request->validate($dynamicRules, $dynamicMessages);
+            }
+        }
 
         $filePath = null;
         if ($request->hasFile('file_hasil')) {
@@ -109,13 +158,13 @@ class PengujianController extends Controller
                 'file_hasil' => $filePath,
             ]);
 
+            $dynamicInput = [
+                'fields' => $request->input('workflow_fields', []),
+                'files' => $request->file('workflow_files', []),
+            ];
+
             // Status transitions based on security audit result using WorkflowTransitionService
             if ($validated['hasil'] === 'lulus') {
-                $dynamicInput = [
-                    'fields' => $request->input('workflow_fields', []),
-                    'files' => $request->file('workflow_files', []),
-                ];
-
                 $nextWorkflow = $this->workflowService->advance(
                     $project,
                     auth()->user(),
@@ -126,13 +175,17 @@ class PengujianController extends Controller
                 $this->workflowService->sendForRevision(
                     $project,
                     auth()->user(),
-                    $validated['catatan_kerentanan'] ?: 'Temuan kerentanan perlu mitigasi perbaikan.'
+                    $validated['catatan_kerentanan'] ?: 'Temuan kerentanan perlu mitigasi perbaikan.',
+                    'in_development',
+                    $dynamicInput
                 );
             } else {
                 $this->workflowService->sendForRevision(
                     $project,
                     auth()->user(),
-                    $validated['catatan_kerentanan'] ?: 'Audit keamanan tidak lulus.'
+                    $validated['catatan_kerentanan'] ?: 'Audit keamanan tidak lulus.',
+                    'in_development',
+                    $dynamicInput
                 );
             }
 
@@ -183,10 +236,21 @@ class PengujianController extends Controller
         $pengujian->load([
             'project.aplikasi.instansi',
             'project.tim.user',
+            'project.pengajuan.workflowData.fieldData.workflowField',
             'tester',
         ]);
 
-        return view('persandian.pengujian.show', compact('pengujian'));
+        $securityWorkflow = Workflow::where('slug', 'security_testing')
+            ->with(['fields' => fn ($q) => $q->orderBy('urutan')->with('masterDokumen')])
+            ->first();
+
+        $workflowData = null;
+        if ($pengujian->project?->pengajuan) {
+            $workflowData = $pengujian->project->pengajuan->workflowData
+                ->firstWhere('layananWorkflow.workflow.slug', 'security_testing');
+        }
+
+        return view('persandian.pengujian.show', compact('pengujian', 'securityWorkflow', 'workflowData'));
     }
 
     /**
@@ -227,7 +291,7 @@ class PengujianController extends Controller
             $query->where('kategori_pengujian', $kategori);
         }
 
-        $audits = $query->latest('tanggal_uji')->paginate(10)->withQueryString();
+        $audits = $query->latest('tanggal_uji')->latest('id')->paginate(10)->withQueryString();
 
         return view('persandian.pengujian.riwayat', compact('audits'));
     }

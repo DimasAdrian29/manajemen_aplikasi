@@ -121,6 +121,7 @@ class PermissionSeeder extends Seeder
                 'label' => 'Modul 9: Dasbor Eksekutif & Keputusan Strategis',
                 'permissions' => [
                     'eksekutif.dashboard.view' => 'Akses Dasbor Makro Eksekutif SPBE',
+                    'eksekutif.penundaan.view' => 'Lihat Daftar Kendala & Penundaan Proyek',
                     'eksekutif.penundaan.review' => 'Setujui / Tolak Permohonan Penundaan Proyek',
                     'eksekutif.laporan.view' => 'Akses & Cetak Laporan Eksekutif Daerah',
                 ],
@@ -183,6 +184,7 @@ class PermissionSeeder extends Seeder
                 'layanan.view', 'layanan.create', 'layanan.edit', 'layanan.delete',
                 'workflow.view', 'workflow.create', 'workflow.edit', 'workflow.delete',
                 'workflow.monitoring.view', 'workflow.monitoring.detail', 'workflow.monitoring.export',
+                'eksekutif.penundaan.view', 'eksekutif.penundaan.review',
             ],
 
             'admin_infrastruktur' => [
@@ -220,7 +222,7 @@ class PermissionSeeder extends Seeder
             ],
 
             'kepala_bidang' => [
-                'eksekutif.dashboard.view', 'eksekutif.penundaan.review', 'eksekutif.laporan.view',
+                'eksekutif.dashboard.view', 'eksekutif.laporan.view',
                 'project.view', 'pengajuan.view', 'master.aplikasi.view', 'notification.view',
                 'workflow.monitoring.view', 'workflow.monitoring.detail', 'workflow.monitoring.export',
             ],

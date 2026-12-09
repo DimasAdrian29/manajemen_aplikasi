@@ -55,4 +55,54 @@ class TelegramService
 
         return false;
     }
+
+    /**
+     * Kirim dokumen atau file ke chat Telegram tertentu.
+     */
+    public function sendDocument(string $chatId, string $filePath, ?string $caption = null): bool
+    {
+        $token = config('services.telegram.bot_token');
+
+        if (blank($token) || blank($chatId) || ! file_exists($filePath)) {
+            return false;
+        }
+
+        try {
+            $contents = file_get_contents($filePath);
+            if ($contents === false) {
+                return false;
+            }
+
+            $params = [
+                'chat_id' => $chatId,
+            ];
+
+            if (filled($caption)) {
+                $params['caption'] = (string) str($caption)->limit(1000);
+                $params['parse_mode'] = 'HTML';
+            }
+
+            $response = Http::timeout(25)
+                ->acceptJson()
+                ->attach('document', $contents, basename($filePath))
+                ->post("https://api.telegram.org/bot{$token}/sendDocument", $params);
+
+            if ($response->successful() && $response->json('ok') === true) {
+                return true;
+            }
+
+            Log::warning('Gagal mengirim dokumen Telegram.', [
+                'chat_id' => $chatId,
+                'status' => $response->status(),
+                'deskripsi' => $response->json('description') ?? $response->body(),
+            ]);
+        } catch (Throwable $exception) {
+            Log::error('Kesalahan saat mengirim dokumen Telegram.', [
+                'chat_id' => $chatId,
+                'pesan' => $exception->getMessage(),
+            ]);
+        }
+
+        return false;
+    }
 }

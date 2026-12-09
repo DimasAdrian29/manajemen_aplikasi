@@ -7,6 +7,7 @@ use App\Models\PesertaRapat;
 use App\Models\Project;
 use App\Models\RapatProject;
 use App\Models\User;
+use App\Notifications\NotulensiRapatNotification;
 use App\Notifications\UndanganRapatNotification;
 use App\Services\RapatReminderService;
 use App\Services\TelegramService;
@@ -91,7 +92,7 @@ class RapatController extends Controller
             'peserta_ids.required' => 'Pilih minimal satu orang peserta rapat (anggota tim / OPD).',
         ]);
 
-        return DB::transaction(function () use ($request) {
+        $rapat = DB::transaction(function () use ($request) {
             $project = Project::findOrFail($request->project_id);
 
             $suratPath = null;
@@ -124,16 +125,27 @@ class RapatController extends Controller
                     'notifikasi_dikirim_at' => $now,
                 ]);
 
-                // Kirim notifikasi sistem
+                // Kirim notifikasi sistem (database)
                 $user = User::find($userId);
                 if ($user) {
                     $user->notify(new UndanganRapatNotification($rapat));
                 }
             }
 
-            return redirect()->route('aptika.rapat.show', $rapat)
-                ->with('success', "Rapat koordinasi '{$rapat->nama_rapat}' berhasil dijadwalkan dan undangan telah dikirimkan ke ".count($pesertaIds).' peserta terhubung.');
+            return $rapat;
         });
+
+        // Kirim pesan Telegram otomatis langsung ke seluruh peserta yang memiliki ID Telegram
+        $reminderService = app(RapatReminderService::class);
+        $hasilTelegram = $reminderService->kirimUntukRapat($rapat, paksa: true);
+
+        $pesanSukses = "Rapat koordinasi '{$rapat->nama_rapat}' berhasil dijadwalkan.";
+        if ($hasilTelegram['terkirim'] > 0) {
+            $pesanSukses .= " Pesan Telegram otomatis telah terkirim ke {$hasilTelegram['terkirim']} peserta.";
+        }
+
+        return redirect()->route('aptika.rapat.show', $rapat)
+            ->with('success', $pesanSukses);
     }
 
     /**
@@ -152,6 +164,7 @@ class RapatController extends Controller
 
     /**
      * Simpan notulensi rapat dan unggah dokumentasi foto hasil rapat.
+     * Status rapat otomatis selesai saat notulensi disimpan dan hasil didistribusikan ke peserta.
      */
     public function notulensi(Request $request, RapatProject $rapat): RedirectResponse
     {
@@ -171,11 +184,30 @@ class RapatController extends Controller
         $rapat->update([
             'notulensi' => $request->input('notulensi'),
             'file_dokumentasi' => $dokumentasiPath,
-            'status' => $request->input('status', 'selesai'),
+            'status' => 'selesai',
         ]);
 
+        $rapat->loadMissing(['project', 'peserta.user']);
+
+        // Kirim hasil notulensi & dokumentasi kepada seluruh peserta rapat
+        $terkirimTelegram = 0;
+        foreach ($rapat->peserta as $peserta) {
+            $user = $peserta->user;
+            if ($user) {
+                $user->notify(new NotulensiRapatNotification($rapat));
+                if (filled($user->telegram_id) && app(TelegramService::class)->isConfigured()) {
+                    $terkirimTelegram++;
+                }
+            }
+        }
+
+        $pesanSukses = 'Notulensi dan dokumentasi rapat berhasil disimpan, status rapat otomatis selesai.';
+        if ($terkirimTelegram > 0) {
+            $pesanSukses .= " Hasil rapat telah dikirim ke {$terkirimTelegram} peserta melalui Telegram.";
+        }
+
         return redirect()->route('aptika.rapat.show', $rapat)
-            ->with('success', 'Notulensi dan dokumentasi rapat berhasil disimpan!');
+            ->with('success', $pesanSukses);
     }
 
     /**

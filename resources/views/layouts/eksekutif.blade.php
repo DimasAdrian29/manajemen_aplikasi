@@ -121,7 +121,7 @@
                     <span>Executive Dashboard</span>
                 </a>
 
-                @canany(['project.view', 'eksekutif.penundaan.review', 'master.aplikasi.view'])
+                @canany(['project.view', 'eksekutif.penundaan.view', 'workflow.monitoring.view'])
                     <div class="pt-4 pb-1.5 px-3 text-[11px] font-bold text-slate-400 tracking-wider uppercase">
                         Monitoring & Kebijakan
                     </div>
@@ -130,7 +130,7 @@
                 @can('project.view')
                     <a href="{{ route('eksekutif.project.index') }}" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('eksekutif.project.*') ? 'bg-[#0D47A1] text-white shadow-sm shadow-[#0D47A1]/25' : 'text-slate-600 hover:bg-slate-50 hover:text-[#0D47A1]' }}">
                         <span class="material-symbols-outlined text-[20px]">account_tree</span>
-                        <span>Portofolio Proyek</span>
+                        <span>Portofolio Aplikasi</span>
                     </a>
                 @endcan
 
@@ -138,30 +138,6 @@
                     <a href="{{ route('workflow.monitoring.index') }}" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('workflow.monitoring.*') ? 'bg-[#0D47A1] text-white shadow-sm shadow-[#0D47A1]/25' : 'text-slate-600 hover:bg-slate-50 hover:text-[#0D47A1]' }}">
                         <span class="material-symbols-outlined text-[20px]">timeline</span>
                         <span>Monitoring Alur</span>
-                    </a>
-                @endcan
-
-                @can('eksekutif.penundaan.review')
-                    @php
-                        $pendingPenundaanCount = \App\Models\Penundaan::where('status', 'diajukan')->count();
-                    @endphp
-                    <a href="{{ route('eksekutif.penundaan.index') }}" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('eksekutif.penundaan.*') ? 'bg-[#0D47A1] text-white shadow-sm shadow-[#0D47A1]/25' : 'text-slate-600 hover:bg-slate-50 hover:text-[#0D47A1]' }}">
-                        <div class="flex items-center gap-3">
-                            <span class="material-symbols-outlined text-[20px]">pending_actions</span>
-                            <span>Persetujuan Kendala</span>
-                        </div>
-                        @if ($pendingPenundaanCount > 0)
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-black {{ request()->routeIs('eksekutif.penundaan.*') ? 'bg-white text-[#0D47A1]' : 'bg-rose-500 text-white' }} animate-pulse">
-                                {{ $pendingPenundaanCount }}
-                            </span>
-                        @endif
-                    </a>
-                @endcan
-
-                @can('master.aplikasi.view')
-                    <a href="{{ route('eksekutif.aplikasi.index') }}" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition {{ request()->routeIs('eksekutif.aplikasi.*') ? 'bg-[#0D47A1] text-white shadow-sm shadow-[#0D47A1]/25' : 'text-slate-600 hover:bg-slate-50 hover:text-[#0D47A1]' }}">
-                        <span class="material-symbols-outlined text-[20px]">apps</span>
-                        <span>Katalog Aplikasi OPD</span>
                     </a>
                 @endcan
 

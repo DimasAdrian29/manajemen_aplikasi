@@ -28,7 +28,7 @@
         <div>
             <h2 class="text-lg font-bold text-slate-900">Daftar Aplikasi Pemerintah Provinsi Riau</h2>
             <p class="text-xs text-slate-500 mt-1">
-                Monitoring seluruh aplikasi yang dikembangkan Diskominfotik beserta tim teknis, status pengembangan, dan kelengkapan dokumentasi administrasi.
+                Monitoring seluruh daftar aplikasi Pemerintah Provinsi Riau beserta pengembang, tim teknis, status pengembangan, dan kelengkapan dokumentasi administrasi.
             </p>
         </div>
         @can('inventaris.create')

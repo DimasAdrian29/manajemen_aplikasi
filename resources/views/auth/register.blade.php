@@ -240,11 +240,17 @@
             </form>
 
             <!-- Tautan Kembali ke Login -->
-            <div class="mt-5 pt-4 border-t border-slate-100 text-center">
+            <div class="mt-5 pt-4 border-t border-slate-100 text-center space-y-2">
                 <p class="text-xs text-slate-500">
                     Sudah memiliki akun? 
                     <a href="{{ route('login') }}" class="font-bold text-[#0D47A1] hover:underline">Masuk di sini</a>
                 </p>
+                <div>
+                    <a href="{{ route('public.aplikasi.index') }}" class="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-[#0D47A1] hover:underline">
+                        <span class="material-symbols-outlined text-[15px]">public</span>
+                        <span>Lihat Direktori Aplikasi Publik</span>
+                    </a>
+                </div>
             </div>
 
         </div>

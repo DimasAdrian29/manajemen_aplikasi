@@ -9,6 +9,7 @@ use App\Models\PengujianKeamanan;
 use App\Models\Project;
 use App\Models\TimProject;
 use App\Models\User;
+use App\Models\Workflow;
 use App\Notifications\HasilUjiKeamananNotification;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -41,7 +42,7 @@ class AdminPersandianTest extends TestCase
         $this->adminPersandian = User::where('username', 'admin_persandian')->first();
         $this->opdUser = User::where('username', 'opd_dinkes')->first();
         $this->adminAptika = User::where('username', 'admin_aptika')->first();
-        $this->ketuaTim = User::where('username', 'ahmad_lead')->first();
+        $this->ketuaTim = User::where('username', 'miskal_dev')->first();
         $this->diskominfo = Instansi::where('nama_instansi', 'like', '%Komunikasi%')->first();
         $this->dinkes = Instansi::where('nama_instansi', 'like', '%Kesehatan%')->first();
     }
@@ -182,6 +183,7 @@ class AdminPersandianTest extends TestCase
     public function test_audit_lulus_automatically_advances_project_to_deployment_and_sends_notification(): void
     {
         Notification::fake();
+        Storage::fake('public');
 
         $aplikasi = Aplikasi::create([
             'instansi_id' => $this->dinkes->id,
@@ -196,6 +198,8 @@ class AdminPersandianTest extends TestCase
             85
         );
 
+        [$workflowFields, $workflowFiles] = $this->requiredSecurityWorkflowPayload();
+
         $auditData = [
             'kategori_pengujian' => 'penetration_testing',
             'hasil' => 'lulus',
@@ -205,6 +209,8 @@ class AdminPersandianTest extends TestCase
             'catatan_kerentanan' => 'Tidak ditemukan celah berbahaya berkategori High maupun Critical.',
             'rekomendasi' => 'Aplikasi laik rilis ke server produksi dan memenuhi standar kelaikan operasi.',
             'keterangan' => 'Audit blackbox dan graybox penetrasi tuntas 100%.',
+            'workflow_fields' => $workflowFields,
+            'workflow_files' => $workflowFiles,
         ];
 
         $response = $this->actingAs($this->adminPersandian)
@@ -295,6 +301,7 @@ class AdminPersandianTest extends TestCase
         );
 
         $dummyPdf = UploadedFile::fake()->create('laporan_pentest_lengkap.pdf', 1024, 'application/pdf');
+        [$workflowFields, $workflowFiles] = $this->requiredSecurityWorkflowPayload();
 
         $auditData = [
             'kategori_pengujian' => 'penetration_testing',
@@ -305,6 +312,8 @@ class AdminPersandianTest extends TestCase
             'catatan_kerentanan' => 'Hanya informational finding: banner grab server version.',
             'rekomendasi' => 'Nonaktifkan header Server info di Nginx.',
             'file_hasil' => $dummyPdf,
+            'workflow_fields' => $workflowFields,
+            'workflow_files' => $workflowFiles,
         ];
 
         $response = $this->actingAs($this->adminPersandian)
@@ -400,5 +409,37 @@ class AdminPersandianTest extends TestCase
         $responseLulus->assertStatus(200);
         $responseLulus->assertSee('SKLO/LULUS/001');
         $responseLulus->assertDontSee('SKLO/TEMUAN/002');
+    }
+
+    /**
+     * Siapkan payload field dan berkas workflow keamanan wajib untuk pengujian audit lulus.
+     *
+     * @return array{0: array<int, string>, 1: array<int, UploadedFile>}
+     */
+    private function requiredSecurityWorkflowPayload(): array
+    {
+        $workflow = Workflow::where('slug', 'security_testing')->with('fields')->first();
+        $fields = [];
+        $files = [];
+
+        if (! $workflow) {
+            return [$fields, $files];
+        }
+
+        foreach ($workflow->fields as $field) {
+            if (! $field->wajib) {
+                continue;
+            }
+
+            if ($field->tipe === 'file_upload') {
+                $files[$field->id] = UploadedFile::fake()->create("vapt_{$field->id}.pdf", 200, 'application/pdf');
+            } elseif ($field->tipe === 'checklist') {
+                $fields[$field->id] = '1';
+            } else {
+                $fields[$field->id] = 'Terverifikasi';
+            }
+        }
+
+        return [$fields, $files];
     }
 }

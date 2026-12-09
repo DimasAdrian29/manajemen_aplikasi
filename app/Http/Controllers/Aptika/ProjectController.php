@@ -6,9 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\Aplikasi;
 use App\Models\DokumenPerancangan;
 use App\Models\Pengajuan;
+use App\Models\Penundaan;
 use App\Models\Project;
 use App\Models\TimProject;
 use App\Models\User;
+use App\Models\Workflow;
+use App\Notifications\WorkflowTaskAssignedNotification;
+use App\Notifications\WorkflowTaskCompletedNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -87,8 +91,8 @@ class ProjectController extends Controller
             'tanggal_selesai.after_or_equal' => 'Target tanggal selesai tidak boleh lebih awal dari tanggal mulai proyek.',
         ]);
 
-        return DB::transaction(function () use ($request) {
-            $pengajuan = Pengajuan::findOrFail($request->pengajuan_id);
+        $result = DB::transaction(function () use ($request) {
+            $pengajuan = Pengajuan::with(['instansi', 'aplikasi'])->findOrFail($request->pengajuan_id);
 
             // Pastikan aplikasi terdaftar di tabel master aplikasi
             $aplikasi = $pengajuan->aplikasi;
@@ -151,6 +155,8 @@ class ProjectController extends Controller
                 'peran' => 'ketua_tim',
             ]);
 
+            $assignedUserIds = [(int) $request->ketua_tim_id];
+
             // Assign Anggota Tim
             $members = $request->input('anggota_tim_ids', []);
             foreach ($members as $memberId) {
@@ -160,12 +166,52 @@ class ProjectController extends Controller
                         'user_id' => $memberId,
                         'peran' => 'anggota',
                     ]);
+                    $assignedUserIds[] = (int) $memberId;
                 }
             }
 
-            return redirect()->route('aptika.project.show', $project)
-                ->with('success', "Proyek '{$project->nama_project}' berhasil diinisiasi dengan tim pengembang yang telah ditentukan.");
+            return [
+                'project' => $project,
+                'pengajuan' => $pengajuan,
+                'assigned_user_ids' => array_unique($assignedUserIds),
+            ];
         });
+
+        $project = $result['project'];
+        $pengajuan = $result['pengajuan'];
+        $assignedUserIds = $result['assigned_user_ids'];
+
+        // Di luar DB::transaction: Kirim notifikasi Telegram & Portal secara aman
+        $actor = auth()->user();
+        if ($actor) {
+            $actorSummary = $actor->getPendingWorkflowTasksSummary();
+            $actor->notify(new WorkflowTaskCompletedNotification(
+                namaTahapanSelesai: 'Inisiasi Proyek & Penentuan Tim',
+                namaProyek: $project->nama_project,
+                summaryTugasBelumSelesai: $actorSummary,
+                projectId: $project->id,
+            ));
+        }
+
+        $assignedUsers = User::whereIn('id', $assignedUserIds)->get();
+        $namaInstansi = $project->aplikasi?->instansi?->nama_instansi
+            ?? $pengajuan->instansi?->nama_instansi
+            ?? 'Pemerintah Provinsi Riau';
+
+        foreach ($assignedUsers as $teamUser) {
+            $teamUser->notify(new WorkflowTaskAssignedNotification(
+                judulTugas: 'Penugasan Proyek Pengembangan Baru',
+                namaProyek: $project->nama_project,
+                instansi: $namaInstansi,
+                tahapan: 'Inisiasi & Pengerjaan Pengembangan',
+                catatan: 'Anda ditugaskan dalam tim pengembang untuk proyek ini. Silakan mulai rancangan teknis dan koordinasi tim.',
+                urlTugas: route('tim.project.show', $project),
+                projectId: $project->id,
+            ));
+        }
+
+        return redirect()->route('aptika.project.show', $project)
+            ->with('success', "Proyek '{$project->nama_project}' berhasil diinisiasi dengan tim pengembang yang telah ditentukan.");
     }
 
     /**
@@ -176,6 +222,7 @@ class ProjectController extends Controller
         $project->load([
             'aplikasi.instansi',
             'pengajuan.dokumen.masterDokumen',
+            'pengajuan.workflowData.fieldData.workflowField.masterDokumen',
             'tim.user',
             'dokumenPerancangan' => function ($q) {
                 $q->with('penilai')->latest();
@@ -184,11 +231,33 @@ class ProjectController extends Controller
             'pengujianKeamanan.tester',
             'rapat.peserta.user',
             'hostingAplikasi',
+            'penundaan.pengaju',
         ]);
 
         $developers = User::role(['ketua_tim', 'anggota_tim'])->orderBy('name')->get();
 
-        return view('aptika.project.show', compact('project', 'developers'));
+        $functionalWorkflow = Workflow::where('slug', 'functional_testing')
+            ->with(['fields' => fn ($q) => $q->orderBy('urutan')->with('masterDokumen')])
+            ->first();
+
+        $securityWorkflow = Workflow::where('slug', 'security_testing')
+            ->with(['fields' => fn ($q) => $q->orderBy('urutan')->with('masterDokumen')])
+            ->first();
+
+        $functionalWorkflowData = $project->pengajuan?->workflowData
+            ?->firstWhere('layananWorkflow.workflow.slug', 'functional_testing');
+
+        $securityWorkflowData = $project->pengajuan?->workflowData
+            ?->firstWhere('layananWorkflow.workflow.slug', 'security_testing');
+
+        return view('aptika.project.show', compact(
+            'project',
+            'developers',
+            'functionalWorkflow',
+            'securityWorkflow',
+            'functionalWorkflowData',
+            'securityWorkflowData'
+        ));
     }
 
     /**
@@ -301,5 +370,59 @@ class ProjectController extends Controller
         });
 
         return back()->with('success', "Susunan tim pengembang untuk proyek '{$project->nama_project}' berhasil diperbarui.");
+    }
+
+    /**
+     * Setujui permohonan penundaan target waktu proyek oleh Admin APTIKA.
+     */
+    public function approvePenundaan(Request $request, Penundaan $penundaan): RedirectResponse
+    {
+        if ($penundaan->status !== 'diajukan') {
+            return back()->with('error', 'Permohonan penundaan ini sudah diproses sebelumnya.');
+        }
+
+        $request->validate([
+            'tanggal_selesai_baru' => ['nullable', 'date', 'after:today'],
+        ]);
+
+        DB::transaction(function () use ($request, $penundaan) {
+            $penundaan->update([
+                'status' => 'disetujui',
+            ]);
+
+            $project = $penundaan->project;
+            $updateData = ['status' => 'delayed'];
+
+            if ($request->filled('tanggal_selesai_baru')) {
+                $updateData['tanggal_selesai'] = $request->input('tanggal_selesai_baru');
+            }
+
+            $project->update($updateData);
+        });
+
+        return back()->with('success', "Permohonan penundaan untuk proyek '{$penundaan->project->nama_project}' berhasil disetujui.");
+    }
+
+    /**
+     * Tolak permohonan penundaan target waktu proyek oleh Admin APTIKA.
+     */
+    public function rejectPenundaan(Request $request, Penundaan $penundaan): RedirectResponse
+    {
+        if ($penundaan->status !== 'diajukan') {
+            return back()->with('error', 'Permohonan penundaan ini sudah diproses sebelumnya.');
+        }
+
+        DB::transaction(function () use ($penundaan) {
+            $penundaan->update([
+                'status' => 'ditolak',
+            ]);
+
+            // Kembalikan status proyek ke in_development agar tim melanjutkan pengerjaan
+            $penundaan->project->update([
+                'status' => 'in_development',
+            ]);
+        });
+
+        return back()->with('success', "Permohonan penundaan untuk proyek '{$penundaan->project->nama_project}' telah ditolak. Status proyek dikembalikan ke pengembangan aktif.");
     }
 }

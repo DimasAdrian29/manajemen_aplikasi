@@ -157,5 +157,12 @@
         </div>
     @endif
 
+    @if(isset($securityWorkflow) && $securityWorkflow && $securityWorkflow->fields->isNotEmpty())
+        <!-- Parameter & Dokumen Dinamis Master Workflow: CSIRT -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
+            <x-workflow-step-fields :workflow="$securityWorkflow" :workflowData="$workflowData ?? null" readonly />
+        </div>
+    @endif
+
 </div>
 @endsection

@@ -47,10 +47,14 @@
                 <p class="text-[11px] text-slate-400 mt-1">OPD belum terdaftar? Tambahkan lewat menu Master Instansi oleh Superadmin.</p>
             </div>
             <div class="sm:col-span-2">
+                <label class="{{ $labelClass }}">Pengembang</label>
+                <input type="text" name="pengembang" value="{{ old('pengembang', $aplikasi->pengembang) }}" placeholder="Contoh: Dinas Komunikasi, Informatika dan Statistik / Pihak Ketiga" class="{{ $inputClass }}">
+            </div>
+            <div class="sm:col-span-2">
                 <label class="{{ $labelClass }}">PIC Aplikasi</label>
                 <input type="text" name="pic_aplikasi" value="{{ old('pic_aplikasi', $aplikasi->pic_aplikasi) }}" placeholder="Contoh: Tenaga IT, Kepala Bidang ..." class="{{ $inputClass }}">
             </div>
-            <div>
+            <div class="sm:col-span-2">
                 <label class="{{ $labelClass }}">Status</label>
                 <select name="status" id="statusSelect" class="{{ $inputClass }}">
                     <option value="">- Belum ditentukan -</option>
@@ -59,7 +63,7 @@
                     @endforeach
                 </select>
             </div>
-            <div class="sm:col-span-3" id="penggantiWrapper">
+            <div class="sm:col-span-4" id="penggantiWrapper">
                 <label class="{{ $labelClass }}">Aplikasi Pengganti <span class="text-rose-500">*</span></label>
                 <select name="aplikasi_pengganti_id" class="{{ $inputClass }}">
                     <option value="">-- Pilih aplikasi yang menggantikan --</option>

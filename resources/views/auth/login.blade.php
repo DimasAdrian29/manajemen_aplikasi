@@ -57,6 +57,13 @@
             <!-- Ringkasan Info Sistem -->
             <div class="mb-5 p-3 rounded-2xl bg-blue-50/70 border border-blue-100 text-[12px] text-blue-900 text-center leading-relaxed">
                 Portal terpadu pengajuan, telaah arsitektur, dan uji keamanan aplikasi bagi Perangkat Daerah.
+                <div class="mt-2 pt-2 border-t border-blue-200/60">
+                    <a href="{{ route('public.aplikasi.index') }}" class="inline-flex items-center gap-1.5 font-bold text-[#0D47A1] hover:text-[#165eae] hover:underline">
+                        <span class="material-symbols-outlined text-[16px]">public</span>
+                        <span>Lihat Direktori Aplikasi Publik</span>
+                        <span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+                    </a>
+                </div>
             </div>
 
             <!-- Flash Alert Sukses -->
@@ -212,10 +219,18 @@
                             <span class="text-[10px] font-bold text-cyan-700 bg-white px-2 py-0.5 rounded border border-cyan-200">Pilih</span>
                         </button>
 
-                        <button type="button" onclick="fillAccount('ahmad_lead', 'password123')" class="w-full text-left p-2 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 transition flex items-center justify-between cursor-pointer">
+                        <button type="button" onclick="fillAccount('tidak_terdata', 'password123')" class="w-full text-left p-2 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 transition flex items-center justify-between cursor-pointer">
                             <div>
-                                <div class="font-bold text-slate-800 text-xs">Ketua Tim Pengembang</div>
-                                <div class="text-[10px] text-slate-500 font-mono">ahmad_lead &bull; password123</div>
+                                <div class="font-bold text-slate-800 text-xs">Tim Pengembang (Tidak Terdata)</div>
+                                <div class="text-[10px] text-slate-500 font-mono">tidak_terdata &bull; password123</div>
+                            </div>
+                            <span class="text-[10px] font-bold text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">Pilih</span>
+                        </button>
+
+                        <button type="button" onclick="fillAccount('miskal_dev', 'password123')" class="w-full text-left p-2 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 transition flex items-center justify-between cursor-pointer">
+                            <div>
+                                <div class="font-bold text-slate-800 text-xs">Ketua Tim Pengembang (Miskal)</div>
+                                <div class="text-[10px] text-slate-500 font-mono">miskal_dev &bull; password123</div>
                             </div>
                             <span class="text-[10px] font-bold text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">Pilih</span>
                         </button>

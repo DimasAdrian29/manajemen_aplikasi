@@ -172,9 +172,9 @@
             </div>
         </div>
 
-        @if($project->currentWorkflow)
-            <!-- Parameter & Checklist Khusus Tahapan Persandian / CSIRT -->
-            <x-workflow-step-fields :workflow="$project->currentWorkflow" />
+        @if(isset($securityWorkflow) && $securityWorkflow && $securityWorkflow->fields->isNotEmpty())
+            <!-- Parameter & Checklist Khusus Tahapan Persandian / CSIRT dari Master Workflow -->
+            <x-workflow-step-fields :workflow="$securityWorkflow" :workflowData="$workflowData ?? null" />
         @endif
 
         <!-- Submit Bar -->

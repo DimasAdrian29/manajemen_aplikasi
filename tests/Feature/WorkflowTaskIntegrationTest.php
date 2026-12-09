@@ -8,6 +8,7 @@ use App\Models\Layanan;
 use App\Models\LayananWorkflow;
 use App\Models\Pengajuan;
 use App\Models\Project;
+use App\Models\TimProject;
 use App\Models\User;
 use App\Models\Workflow;
 use Database\Seeders\PermissionSeeder;
@@ -355,7 +356,169 @@ class WorkflowTaskIntegrationTest extends TestCase
             'progres_total' => 50,
         ]);
 
+        TimProject::create([
+            'project_id' => $project->id,
+            'user_id' => $this->ketuaTim->id,
+            'peran' => 'ketua_tim',
+        ]);
+
         $response = $this->actingAs($this->ketuaTim)->get(route('workflow.task.show', $project));
         $response->assertRedirect(route('tim.project.show', $project));
+    }
+
+    public function test_developer_only_sees_projects_where_they_are_assigned_in_team(): void
+    {
+        $roleTim = Role::where('name', 'ketua_tim')->first();
+
+        $wfDev = Workflow::create([
+            'nama' => 'Pengerjaan & Pengembangan',
+            'slug' => 'in_development',
+            'deskripsi' => 'Pengembangan sprint',
+            'role_id' => $roleTim->id,
+        ]);
+
+        $lw = LayananWorkflow::create([
+            'layanan_id' => $this->layanan->id,
+            'workflow_id' => $wfDev->id,
+            'urutan' => 3,
+            'is_active' => true,
+        ]);
+
+        // User Developer 1 (dimz)
+        $developerDimz = User::factory()->create([
+            'name' => 'Dimz Developer',
+            'username' => 'dimz',
+            'email' => 'dimz@riau.go.id',
+        ]);
+        $developerDimz->assignRole('ketua_tim');
+
+        // User Developer 2 (other developer)
+        $developerOther = User::factory()->create([
+            'name' => 'Other Developer',
+            'username' => 'other_dev',
+            'email' => 'other_dev@riau.go.id',
+        ]);
+        $developerOther->assignRole('ketua_tim');
+
+        // Proyek A: Ditugaskan ke Dimz
+        $aplikasiA = Aplikasi::create([
+            'nama_aplikasi' => 'Aplikasi Dimz Mobile',
+            'instansi_id' => $this->instansi->id,
+            'status' => 'pengembangan',
+        ]);
+
+        $pengajuanA = Pengajuan::create([
+            'kode_pengajuan' => 'REG-DIMZ-001',
+            'instansi_id' => $this->instansi->id,
+            'layanan_id' => $this->layanan->id,
+            'aplikasi_id' => $aplikasiA->id,
+            'nama_aplikasi' => 'Aplikasi Dimz Mobile',
+            'deskripsi_kebutuhan' => 'Kebutuhan Dimz',
+            'nama_pemohon' => 'Dimz Pemohon',
+            'no_hp_pemohon' => '081234567891',
+            'status' => 'approved',
+        ]);
+
+        $projectA = Project::create([
+            'pengajuan_id' => $pengajuanA->id,
+            'aplikasi_id' => $aplikasiA->id,
+            'nama_project' => 'Proyek Dimz Terdaftar',
+            'status' => 'in_development',
+            'current_workflow_id' => $lw->id,
+            'progres_total' => 30,
+        ]);
+
+        TimProject::create([
+            'project_id' => $projectA->id,
+            'user_id' => $developerDimz->id,
+            'peran' => 'ketua_tim',
+        ]);
+
+        // Proyek B: Pembangunan Sistem Informasi e-Puskesmas Terintegrasi (Hanya ditugaskan ke Other Developer)
+        $aplikasiB = Aplikasi::create([
+            'nama_aplikasi' => 'e-Puskesmas Terintegrasi',
+            'instansi_id' => $this->instansi->id,
+            'status' => 'pengembangan',
+        ]);
+
+        $pengajuanB = Pengajuan::create([
+            'kode_pengajuan' => 'REG-PUSK-002',
+            'instansi_id' => $this->instansi->id,
+            'layanan_id' => $this->layanan->id,
+            'aplikasi_id' => $aplikasiB->id,
+            'nama_aplikasi' => 'e-Puskesmas Terintegrasi',
+            'deskripsi_kebutuhan' => 'Kebutuhan puskesmas',
+            'nama_pemohon' => 'Dinkes Pemohon',
+            'no_hp_pemohon' => '081234567892',
+            'status' => 'approved',
+        ]);
+
+        $projectB = Project::create([
+            'pengajuan_id' => $pengajuanB->id,
+            'aplikasi_id' => $aplikasiB->id,
+            'nama_project' => 'Pembangunan Sistem Informasi e-Puskesmas Terintegrasi',
+            'status' => 'in_development',
+            'current_workflow_id' => $lw->id,
+            'progres_total' => 20,
+        ]);
+
+        TimProject::create([
+            'project_id' => $projectB->id,
+            'user_id' => $developerOther->id,
+            'peran' => 'ketua_tim',
+        ]);
+
+        // 1. Hitungan tugas pending Dimz HARUS HANYA 1 (hanya Proyek A, bukan Proyek B)
+        $this->assertSame(1, $developerDimz->pendingWorkflowTasksCount());
+
+        $summary = $developerDimz->getPendingWorkflowTasksSummary();
+        $this->assertSame(1, $summary['total']);
+        $this->assertSame('Proyek Dimz Terdaftar', $summary['items'][0]['judul']);
+
+        // 2. Pada halaman antrean tugas alur kerja (workflow.task.index):
+        // Dimz HANYA melihat Proyek A, TIDAK melihat Proyek B
+        $response = $this->actingAs($developerDimz)->get(route('workflow.task.index'));
+        $response->assertOk();
+        $response->assertSee('Proyek Dimz Terdaftar');
+        $response->assertDontSee('Pembangunan Sistem Informasi e-Puskesmas Terintegrasi');
+
+        // 3. Jika Dimz mencoba membuka show Proyek A yang ditanganinya -> Berhasil diarahkan ke lembar kerja
+        $responseA = $this->actingAs($developerDimz)->get(route('workflow.task.show', $projectA));
+        $responseA->assertRedirect(route('tim.project.show', $projectA));
+
+        // 4. Jika Dimz mencoba membuka Proyek B yang BUKAN personilnya -> 403 Forbidden
+        $responseB = $this->actingAs($developerDimz)->get(route('workflow.task.show', $projectB));
+        $responseB->assertForbidden();
+    }
+
+    public function test_pending_workflow_tasks_count_and_sidebar_badge(): void
+    {
+        // 1. Awalnya admin APTIKA memiliki 0 tugas
+        $this->assertSame(0, $this->adminAptika->pendingWorkflowTasksCount());
+
+        $responseEmpty = $this->actingAs($this->adminAptika)->get(route('aptika.dashboard'));
+        $responseEmpty->assertOk();
+        $responseEmpty->assertSee('Tugas Alur Saya');
+        $responseEmpty->assertSee('>0<', false);
+
+        // 2. Buat pengajuan baru yang butuh telaah
+        Pengajuan::create([
+            'kode_pengajuan' => 'REG-COUNT-01',
+            'instansi_id' => $this->instansi->id,
+            'layanan_id' => $this->layanan->id,
+            'nama_aplikasi' => 'Aplikasi Uji Hitung Badge',
+            'deskripsi_kebutuhan' => 'Kebutuhan uji badge',
+            'nama_pemohon' => 'Budi Santoso',
+            'no_hp_pemohon' => '081234567890',
+            'jenis_pengajuan' => 'new_app',
+            'status' => 'submitted',
+        ]);
+
+        $this->adminAptika->refresh();
+        $this->assertSame(1, $this->adminAptika->pendingWorkflowTasksCount());
+
+        $responseFilled = $this->actingAs($this->adminAptika)->get(route('aptika.dashboard'));
+        $responseFilled->assertOk();
+        $responseFilled->assertSee('>1<', false);
     }
 }

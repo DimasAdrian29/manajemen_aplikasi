@@ -11,7 +11,9 @@ use App\Models\RapatProject;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -212,5 +214,167 @@ class ReminderRapatTest extends TestCase
         $this->assertNotNull(
             PesertaRapat::where('rapat_project_id', $rapat->id)->value('reminder_dikirim_at')
         );
+    }
+
+    public function test_rapat_baru_otomatis_mengirim_telegram_ke_peserta_terhubung(): void
+    {
+        Http::fake([
+            'api.telegram.org/*' => Http::response(['ok' => true], 200),
+        ]);
+
+        $peserta1 = User::factory()->create(['telegram_id' => '9988776655']);
+        $peserta2 = User::factory()->create(['telegram_id' => null]);
+
+        $response = $this->actingAs($this->adminAptika)
+            ->post(route('aptika.rapat.store'), [
+                'project_id' => $this->project->id,
+                'nama_rapat' => 'Rapat Otomatis Telegram',
+                'waktu_rapat' => now('Asia/Jakarta')->addDays(2)->format('Y-m-d H:i:s'),
+                'tempat_rapat' => 'Ruang APTIKA',
+                'deskripsi' => 'Pembahasan integrasi alur.',
+                'peserta_ids' => [$peserta1->id, $peserta2->id],
+            ]);
+
+        $rapat = RapatProject::where('nama_rapat', 'Rapat Otomatis Telegram')->first();
+        $this->assertNotNull($rapat);
+
+        $response->assertRedirect(route('aptika.rapat.show', $rapat))
+            ->assertSessionHas('success');
+
+        Http::assertSent(function (Request $request) {
+            return str_contains($request->url(), 'sendMessage')
+                && $request['chat_id'] === '9988776655'
+                && str_contains($request['text'], 'Rapat Otomatis Telegram');
+        });
+
+        $this->assertNotNull(
+            PesertaRapat::where('rapat_project_id', $rapat->id)
+                ->where('user_id', $peserta1->id)
+                ->value('reminder_dikirim_at')
+        );
+    }
+
+    public function test_reminder_rapat_mengirim_surat_undangan_resmi_ke_telegram_peserta(): void
+    {
+        Storage::fake('public');
+        Http::fake([
+            'api.telegram.org/*' => Http::response(['ok' => true], 200),
+        ]);
+
+        $peserta = User::factory()->create(['telegram_id' => '123459876']);
+        $fileSurat = UploadedFile::fake()->create('undangan_resmi.pdf', 300, 'application/pdf');
+
+        $response = $this->actingAs($this->adminAptika)
+            ->post(route('aptika.rapat.store'), [
+                'project_id' => $this->project->id,
+                'nama_rapat' => 'Rapat Pleno Koordinasi',
+                'waktu_rapat' => now('Asia/Jakarta')->addDays(1)->format('Y-m-d H:i:s'),
+                'tempat_rapat' => 'Ruang APTIKA',
+                'file_surat_rapat' => $fileSurat,
+                'peserta_ids' => [$peserta->id],
+            ]);
+
+        $rapat = RapatProject::where('nama_rapat', 'Rapat Pleno Koordinasi')->first();
+        $this->assertNotNull($rapat);
+        $this->assertNotNull($rapat->file_surat_rapat);
+        Storage::disk('public')->assertExists($rapat->file_surat_rapat);
+
+        // Pastikan pesan Telegram berisi informasi surat undangan resmi
+        Http::assertSent(function (Request $request) {
+            return str_contains($request->url(), 'sendMessage')
+                && $request['chat_id'] === '123459876'
+                && str_contains($request['text'], 'Surat Undangan Resmi');
+        });
+
+        // Pastikan file dokumen surat undangan dikirimkan ke Telegram peserta
+        Http::assertSent(function (Request $request) {
+            return str_contains($request->url(), 'sendDocument')
+                && str_contains($request->body(), '123459876');
+        });
+    }
+
+    public function test_simpan_notulensi_otomatis_mengubah_status_rapat_menjadi_selesai(): void
+    {
+        $peserta = User::factory()->create(['telegram_id' => null]);
+        $rapat = $this->buatRapat([$peserta]);
+
+        $this->assertSame('dijadwalkan', $rapat->status);
+
+        $response = $this->actingAs($this->adminAptika)
+            ->patch(route('aptika.rapat.notulensi', $rapat), [
+                'notulensi' => 'Kesepakatan rapat telah tercapai secara mufakat.',
+            ]);
+
+        $response->assertRedirect(route('aptika.rapat.show', $rapat))
+            ->assertSessionHas('success');
+
+        $rapat->refresh();
+        $this->assertSame('selesai', $rapat->status);
+        $this->assertSame('Kesepakatan rapat telah tercapai secara mufakat.', $rapat->notulensi);
+
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $peserta->id,
+            'notifiable_type' => User::class,
+        ]);
+    }
+
+    public function test_simpan_notulensi_dan_dokumentasi_mengirim_hasil_ke_seluruh_anggota_rapat_via_telegram_dan_portal(): void
+    {
+        Storage::fake('public');
+        Http::fake([
+            'api.telegram.org/*' => Http::response(['ok' => true], 200),
+        ]);
+
+        $pesertaTelegram = User::factory()->create([
+            'name' => 'Budi Santoso',
+            'telegram_id' => '7788991122',
+        ]);
+        $pesertaPortal = User::factory()->create([
+            'name' => 'Siti Rahma',
+            'telegram_id' => null,
+        ]);
+
+        $rapat = $this->buatRapat([$pesertaTelegram, $pesertaPortal]);
+        $fileDokumentasi = UploadedFile::fake()->create('berita_acara_rapat.pdf', 500, 'application/pdf');
+
+        $response = $this->actingAs($this->adminAptika)
+            ->patch(route('aptika.rapat.notulensi', $rapat), [
+                'notulensi' => 'Disepakati pembagian modul API dan jadwal deployment minggu depan.',
+                'file_dokumentasi' => $fileDokumentasi,
+            ]);
+
+        $response->assertRedirect(route('aptika.rapat.show', $rapat))
+            ->assertSessionHas('success');
+
+        $rapat->refresh();
+        $this->assertSame('selesai', $rapat->status);
+        $this->assertNotNull($rapat->file_dokumentasi);
+        Storage::disk('public')->assertExists($rapat->file_dokumentasi);
+
+        // Pastikan pesan ringkasan notulensi dikirim ke Telegram peserta
+        Http::assertSent(function (Request $request) {
+            return str_contains($request->url(), 'sendMessage')
+                && $request['chat_id'] === '7788991122'
+                && str_contains($request['text'], 'Hasil Notulensi & Dokumentasi Rapat Selesai')
+                && str_contains($request['text'], 'Disepakati pembagian modul API')
+                && str_contains($request['text'], 'SELESAI');
+        });
+
+        // Pastikan dokumen lampiran dikirim ke Telegram peserta
+        Http::assertSent(function (Request $request) {
+            return str_contains($request->url(), 'sendDocument')
+                && str_contains($request->body(), '7788991122');
+        });
+
+        // Pastikan notifikasi tersimpan di database untuk kedua peserta
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $pesertaTelegram->id,
+            'notifiable_type' => User::class,
+        ]);
+
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $pesertaPortal->id,
+            'notifiable_type' => User::class,
+        ]);
     }
 }

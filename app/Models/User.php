@@ -129,7 +129,7 @@ class User extends Authenticatable
             return route('persandian.dashboard');
         }
 
-        if ($this->canAny(['project.update_progres', 'project.upload_dokumen', 'rapat.presensi'])) {
+        if ($this->canAny(['project.update_progres', 'project.upload_dokumen', 'rapat.view'])) {
             return route('tim.dashboard');
         }
 
@@ -186,5 +186,137 @@ class User extends Authenticatable
         }
 
         return 'layouts.aptika';
+    }
+
+    /**
+     * Hitung total antrean tugas alur kerja yang sedang menunggu tindakan dari user aktif.
+     */
+    public function pendingWorkflowTasksCount(): int
+    {
+        $userRoleIds = $this->roles->pluck('id')->toArray();
+        $isSuperadmin = $this->hasRole('superadmin');
+
+        $countPengajuan = 0;
+
+        // 1. Antrean Berkas Permohonan Masuk
+        if ($isSuperadmin || $this->hasRole('admin_aptika')) {
+            $countPengajuan += Pengajuan::query()
+                ->where(function ($q) {
+                    $q->whereIn('status', ['submitted', 'under_review'])
+                        ->orWhere(function ($approvedQ) {
+                            $approvedQ->where('status', 'approved')
+                                ->whereIn('jenis_pengajuan', ['new_app', 'app_development'])
+                                ->doesntHave('project');
+                        });
+                })
+                ->count();
+        }
+
+        if ($isSuperadmin || $this->hasRole('admin_infrastruktur')) {
+            $countPengajuan += Pengajuan::query()
+                ->where('status', 'approved')
+                ->where(function ($q) {
+                    $q->where('jenis_pengajuan', 'app_deactivation')
+                        ->orWhereHas('layanan', fn ($l) => $l->where('slug', 'penonaktifan-aplikasi'));
+                })
+                ->whereHas('aplikasi', fn ($a) => $a->where('status', '!=', 'nonaktif'))
+                ->count();
+        }
+
+        // 2. Antrean Tahapan Proyek Berjalan (Project Lifecycle)
+        $projectQuery = Project::assignedToUserTasks($this);
+
+        return $countPengajuan + $projectQuery->count();
+    }
+
+    /**
+     * Dapatkan ringkasan daftar tugas alur kerja yang belum diselesaikan user aktif.
+     *
+     * @return array{total: int, items: array<int, array{judul: string, tahapan: string, url: string}>}
+     */
+    public function getPendingWorkflowTasksSummary(int $limit = 5): array
+    {
+        $userRoleIds = $this->roles->pluck('id')->toArray();
+        $isSuperadmin = $this->hasRole('superadmin');
+
+        $items = [];
+        $totalPengajuan = 0;
+
+        // 1. Antrean Berkas Permohonan Masuk
+        if ($isSuperadmin || $this->hasRole('admin_aptika')) {
+            $aptikaPengajuans = Pengajuan::with('instansi')
+                ->where(function ($q) {
+                    $q->whereIn('status', ['submitted', 'under_review'])
+                        ->orWhere(function ($approvedQ) {
+                            $approvedQ->where('status', 'approved')
+                                ->whereIn('jenis_pengajuan', ['new_app', 'app_development'])
+                                ->doesntHave('project');
+                        });
+                })
+                ->latest()
+                ->get();
+
+            $totalPengajuan += $aptikaPengajuans->count();
+
+            foreach ($aptikaPengajuans as $p) {
+                if (count($items) < $limit) {
+                    $labelTahapan = $p->status === 'approved' ? 'Inisiasi Proyek Baru' : 'Telaah Berkas Usulan';
+                    $items[] = [
+                        'judul' => $p->nama_aplikasi.($p->kode_pengajuan ? " ({$p->kode_pengajuan})" : ''),
+                        'tahapan' => $labelTahapan,
+                        'url' => route('aptika.pengajuan.show', $p),
+                    ];
+                }
+            }
+        }
+
+        if ($isSuperadmin || $this->hasRole('admin_infrastruktur')) {
+            $infraPengajuans = Pengajuan::with('instansi')
+                ->where('status', 'approved')
+                ->where(function ($q) {
+                    $q->where('jenis_pengajuan', 'app_deactivation')
+                        ->orWhereHas('layanan', fn ($l) => $l->where('slug', 'penonaktifan-aplikasi'));
+                })
+                ->whereHas('aplikasi', fn ($a) => $a->where('status', '!=', 'nonaktif'))
+                ->latest()
+                ->get();
+
+            $totalPengajuan += $infraPengajuans->count();
+
+            foreach ($infraPengajuans as $p) {
+                if (count($items) < $limit) {
+                    $items[] = [
+                        'judul' => $p->nama_aplikasi.($p->kode_pengajuan ? " ({$p->kode_pengajuan})" : ''),
+                        'tahapan' => 'Eksekusi Penonaktifan Server',
+                        'url' => route('infrastruktur.penonaktifan.index'),
+                    ];
+                }
+            }
+        }
+
+        // 2. Antrean Tahapan Proyek Berjalan (Project Lifecycle)
+        $projectQuery = Project::with([
+            'currentWorkflow.workflow',
+            'aplikasi',
+        ])->assignedToUserTasks($this);
+
+        $totalProjects = $projectQuery->count();
+
+        $activeProjects = $projectQuery->latest('updated_at')->take($limit)->get();
+        foreach ($activeProjects as $proj) {
+            if (count($items) < $limit) {
+                $wfName = $proj->currentWorkflow?->workflow?->nama ?? ucfirst($proj->status);
+                $items[] = [
+                    'judul' => $proj->nama_project,
+                    'tahapan' => $wfName,
+                    'url' => route('workflow.task.show', $proj),
+                ];
+            }
+        }
+
+        return [
+            'total' => $totalPengajuan + $totalProjects,
+            'items' => $items,
+        ];
     }
 }

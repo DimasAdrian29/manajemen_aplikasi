@@ -1,8 +1,8 @@
 @extends('layouts.eksekutif')
 
-@section('title', 'Persetujuan Kendala & Penundaan Proyek')
-@section('page-title', 'Persetujuan Kendala & Penundaan Proyek')
-@section('breadcrumb', 'Persetujuan Kendala')
+@section('title', 'Monitoring Kendala & Penundaan Proyek')
+@section('page-title', 'Monitoring Kendala & Penundaan Proyek')
+@section('breadcrumb', 'Kendala Proyek')
 
 @section('content')
 <div class="space-y-6">
@@ -12,28 +12,28 @@
         <div class="space-y-1">
             <div class="flex items-center gap-2 mb-1">
                 <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-white/20 text-white border border-white/20">
-                    Disposisi Kebijakan
+                    Pemantauan Eksekutif
                 </span>
-                <span class="text-xs text-blue-100">Pengendalian Proyek APTIKA</span>
+                <span class="text-xs text-blue-100">Pengendalian Mutu & Timeline Proyek</span>
             </div>
-            <h2 class="text-xl sm:text-2xl font-black tracking-tight">Antrean Permohonan Penundaan Proyek</h2>
+            <h2 class="text-xl sm:text-2xl font-black tracking-tight">Daftar Kendala & Penundaan Proyek</h2>
             <p class="text-xs sm:text-sm text-blue-100/90 max-w-2xl leading-relaxed">
-                Meninjau laporan hambatan teknis, kendala integrasi, atau ketiadaan infrastruktur yang diajukan oleh Tim Pengembang untuk diberikan keputusan persetujuan target waktu baru atau penolakan.
+                Informasi komprehensif mengenai kendala teknis, hambatan integrasi, atau permohonan penyesuaian target waktu pengerjaan yang diajukan oleh Tim Pengembang untuk ditindaklanjuti oleh Tim Teknis APTIKA.
             </p>
         </div>
         <div class="shrink-0 flex items-center gap-2 bg-white/10 backdrop-blur-xs px-4 py-3 rounded-xl border border-white/15">
-            <span class="material-symbols-outlined text-rose-300 text-[28px]">pending_actions</span>
+            <span class="material-symbols-outlined text-amber-300 text-[28px]">pending_actions</span>
             <div>
-                <div class="text-[10px] uppercase font-bold text-rose-200">Perlu Tindakan</div>
-                <div class="text-lg font-black text-white">{{ $counts['diajukan'] }} Permohonan</div>
+                <div class="text-[10px] uppercase font-bold text-blue-200">Total Kendala Terdata</div>
+                <div class="text-lg font-black text-white">{{ $counts['total'] }} Laporan</div>
             </div>
         </div>
     </div>
 
     <!-- Filter Tabs -->
     <div class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-        <a href="{{ route('eksekutif.penundaan.index', ['status' => 'diajukan']) }}" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 {{ $status === 'diajukan' ? 'bg-rose-600 text-white shadow-xs' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50' }}">
-            <span>Menunggu Disposisi</span>
+        <a href="{{ route('eksekutif.penundaan.index', ['status' => 'diajukan']) }}" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 {{ $status === 'diajukan' ? 'bg-amber-600 text-white shadow-xs' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50' }}">
+            <span>Menunggu Verifikasi</span>
             <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $status === 'diajukan' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700' }}">{{ $counts['diajukan'] }}</span>
         </a>
         <a href="{{ route('eksekutif.penundaan.index', ['status' => 'disetujui']) }}" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 {{ $status === 'disetujui' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50' }}">
@@ -57,7 +57,7 @@
                 <div class="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-500 flex items-center justify-center mx-auto mb-3">
                     <span class="material-symbols-outlined text-[30px]">task_alt</span>
                 </div>
-                <h4 class="text-sm font-bold text-slate-800">Tidak Ada Permohonan Pada Kategori Ini</h4>
+                <h4 class="text-sm font-bold text-slate-800">Tidak Ada Laporan Pada Kategori Ini</h4>
                 <p class="text-xs text-slate-400 max-w-sm mx-auto mt-1">
                     Seluruh jadwal pengerjaan proyek berjalan sesuai rencana target awal.
                 </p>
@@ -71,8 +71,8 @@
                             <th class="py-3.5 px-6">Pengaju Permohonan</th>
                             <th class="py-3.5 px-6">Alasan Hambatan / Kendala</th>
                             <th class="py-3.5 px-6">Dokumen Lampiran</th>
-                            <th class="py-3.5 px-6 text-center">Status</th>
-                            <th class="py-3.5 px-6 text-right">Keputusan Disposisi</th>
+                            <th class="py-3.5 px-6 text-center">Status Verifikasi</th>
+                            <th class="py-3.5 px-6 text-right">Detail Proyek</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-sm">
@@ -107,9 +107,9 @@
                                 </td>
                                 <td class="py-4 px-6 text-center whitespace-nowrap">
                                     @if ($p->status === 'diajukan')
-                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                                            <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping"></span>
-                                            <span>Menunggu Disposisi</span>
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                            <span>Menunggu Verifikasi APTIKA</span>
                                         </span>
                                     @elseif ($p->status === 'disetujui')
                                         <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -124,26 +124,10 @@
                                     @endif
                                 </td>
                                 <td class="py-4 px-6 text-right whitespace-nowrap">
-                                    @if ($p->status === 'diajukan')
-                                        <div class="flex items-center justify-end gap-2">
-                                            <!-- Tombol Trigger Modal Approve -->
-                                            <button type="button" onclick="openModalApprove({{ $p->id }}, '{{ addslashes($p->project->nama_project) }}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1 shadow-xs cursor-pointer">
-                                                <span class="material-symbols-outlined text-[16px]">check</span>
-                                                <span>Setujui</span>
-                                            </button>
-
-                                            <!-- Form Reject Langsung -->
-                                            <form method="POST" action="{{ route('eksekutif.penundaan.reject', $p) }}" onsubmit="return confirm('Apakah Anda yakin ingin menolak permohonan penundaan ini? Status proyek akan dikembalikan ke status aktif berjalan.')" class="inline">
-                                                @csrf
-                                                <button type="submit" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200 transition flex items-center gap-1 cursor-pointer">
-                                                    <span class="material-symbols-outlined text-[16px]">close</span>
-                                                    <span>Tolak</span>
-                                                </button>
-                                            </form>
-                                        </div>
-                                    @else
-                                        <span class="text-xs text-slate-400 font-medium">Selesai Diproses</span>
-                                    @endif
+                                    <a href="{{ route('eksekutif.project.show', $p->project) }}" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                                        <span>Lihat Proyek</span>
+                                        <span class="material-symbols-outlined text-[15px]">arrow_forward</span>
+                                    </a>
                                 </td>
                             </tr>
                         @endforeach
@@ -160,60 +144,4 @@
     </div>
 
 </div>
-
-<!-- Modal Persetujuan Penundaan -->
-<div id="modalApprove" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
-        <div class="p-6 border-b border-slate-100 flex items-center justify-between">
-            <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                <span class="material-symbols-outlined text-emerald-600 text-[22px]">verified</span>
-                <span>Persetujuan Penundaan Proyek</span>
-            </h3>
-            <button type="button" onclick="closeModalApprove()" class="text-slate-400 hover:text-slate-600">
-                <span class="material-symbols-outlined text-[20px]">close</span>
-            </button>
-        </div>
-
-        <form id="formApprove" method="POST" action="" class="p-6 space-y-4">
-            @csrf
-            <div>
-                <span class="text-xs font-bold text-slate-500 uppercase tracking-wider block">Proyek:</span>
-                <p id="modalProjectName" class="text-sm font-bold text-slate-900 mt-0.5"></p>
-            </div>
-
-            <div>
-                <label for="tanggal_selesai_baru" class="block text-xs font-bold text-slate-700 mb-1">
-                    Target Tanggal Selesai Baru (Opsional):
-                </label>
-                <input type="date" id="tanggal_selesai_baru" name="tanggal_selesai_baru" min="{{ date('Y-m-d') }}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600">
-                <p class="text-[11px] text-slate-400 mt-1">Kosongkan jika hanya ingin mengonfirmasi status penundaan tanpa mengubah target rilis otomatis.</p>
-            </div>
-
-            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-900 text-xs leading-relaxed">
-                Menyetujui permohonan ini akan mencatat disposisi resmi pimpinan dan memberikan kelonggaran waktu bagi tim teknis untuk menyelesaikan kendala.
-            </div>
-
-            <div class="flex items-center justify-end gap-2.5 pt-2">
-                <button type="button" onclick="closeModalApprove()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition">
-                    Batal
-                </button>
-                <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition">
-                    Konfirmasi Persetujuan
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<script>
-    function openModalApprove(penundaanId, projectName) {
-        document.getElementById('modalProjectName').textContent = projectName;
-        document.getElementById('formApprove').action = `/eksekutif/penundaan/${penundaanId}/approve`;
-        document.getElementById('modalApprove').classList.remove('hidden');
-    }
-
-    function closeModalApprove() {
-        document.getElementById('modalApprove').classList.add('hidden');
-    }
-</script>
 @endsection

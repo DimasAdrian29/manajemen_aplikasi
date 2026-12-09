@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Aptika;
 use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Models\TestingAplikasi;
+use App\Models\Workflow;
 use App\Services\Workflow\WorkflowTransitionService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -26,6 +27,7 @@ class TestingController extends Controller
                 $query->where('status_validasi', $statusValidasi);
             })
             ->latest('tanggal_testing')
+            ->latest('id')
             ->paginate(12)
             ->withQueryString();
 
@@ -53,11 +55,27 @@ class TestingController extends Controller
             ->get();
 
         $selectedProject = null;
+        $workflowData = null;
+
         if ($selectedProjectId) {
-            $selectedProject = Project::with(['aplikasi.instansi', 'currentWorkflow.workflow.fields', 'pengajuan'])->find($selectedProjectId);
+            $selectedProject = Project::with([
+                'aplikasi.instansi',
+                'currentWorkflow.workflow.fields',
+                'pengajuan.workflowData.fieldData.workflowField',
+            ])->find($selectedProjectId);
+
+            if ($selectedProject?->pengajuan) {
+                $workflowData = $selectedProject->pengajuan->workflowData
+                    ->firstWhere('layananWorkflow.workflow.slug', 'functional_testing')
+                    ?? $selectedProject->pengajuan->workflowData->firstWhere('layanan_workflow_id', $selectedProject->current_workflow_id);
+            }
         }
 
-        return view('aptika.testing.create', compact('projects', 'selectedProject'));
+        $functionalWorkflow = Workflow::where('slug', 'functional_testing')
+            ->with(['fields' => fn ($q) => $q->orderBy('urutan')->with('masterDokumen')])
+            ->first();
+
+        return view('aptika.testing.create', compact('projects', 'selectedProject', 'functionalWorkflow', 'workflowData'));
     }
 
     /**
@@ -74,9 +92,45 @@ class TestingController extends Controller
             'file_hasil' => ['nullable', 'file', 'mimes:pdf,doc,docx,zip,rar,xlsx', 'max:15360'],
         ]);
 
-        return DB::transaction(function () use ($request) {
-            $project = Project::with(['currentWorkflow.workflow', 'pengajuan'])->findOrFail($request->project_id);
+        $project = Project::with(['currentWorkflow.workflow', 'pengajuan.workflowData.fieldData'])->findOrFail($request->project_id);
+        $functionalWorkflow = Workflow::where('slug', 'functional_testing')->with('fields')->first();
 
+        // Validasi field wajib dari Master Workflow jika status validasi adalah 'lulus'
+        if ($functionalWorkflow && $request->input('status_validasi') === 'lulus') {
+            $dynamicRules = [];
+            $dynamicMessages = [];
+
+            $existingFieldIds = collect();
+            if ($project->pengajuan) {
+                $existingWfData = $project->pengajuan->workflowData
+                    ->firstWhere('layananWorkflow.workflow_id', $functionalWorkflow->id);
+                if ($existingWfData) {
+                    $existingFieldIds = $existingWfData->fieldData
+                        ->whereNotNull('file_path')
+                        ->pluck('workflow_field_id');
+                }
+            }
+
+            foreach ($functionalWorkflow->fields as $field) {
+                if ($field->wajib) {
+                    if ($field->tipe === 'file_upload') {
+                        if (! $existingFieldIds->contains($field->id) && ! $request->hasFile("workflow_files.{$field->id}")) {
+                            $dynamicRules["workflow_files.{$field->id}"] = ['required', 'file', 'max:20480'];
+                            $dynamicMessages["workflow_files.{$field->id}.required"] = "Berkas persyaratan '{$field->label}' wajib diunggah.";
+                        }
+                    } else {
+                        $dynamicRules["workflow_fields.{$field->id}"] = ['required'];
+                        $dynamicMessages["workflow_fields.{$field->id}.required"] = "Parameter evaluasi '{$field->label}' wajib diisi atau dicentang.";
+                    }
+                }
+            }
+
+            if (! empty($dynamicRules)) {
+                $request->validate($dynamicRules, $dynamicMessages);
+            }
+        }
+
+        return DB::transaction(function () use ($request, $project) {
             $filePath = null;
             if ($request->hasFile('file_hasil')) {
                 $file = $request->file('file_hasil');
@@ -95,13 +149,13 @@ class TestingController extends Controller
                 'tanggal_validasi' => Carbon::now(),
             ]);
 
+            $dynamicInput = [
+                'fields' => $request->input('workflow_fields', []),
+                'files' => $request->file('workflow_files', []),
+            ];
+
             // Alur Transisi Dinamis Proyek Berdasarkan Pipeline Layanan
             if ($request->input('status_validasi') === 'lulus') {
-                $dynamicInput = [
-                    'fields' => $request->input('workflow_fields', []),
-                    'files' => $request->file('workflow_files', []),
-                ];
-
                 $nextWorkflow = $this->workflowService->advance(
                     $project,
                     auth()->user(),
@@ -118,14 +172,18 @@ class TestingController extends Controller
                 $this->workflowService->sendForRevision(
                     $project,
                     auth()->user(),
-                    $request->input('catatan_validasi') ?: 'Perbaikan diperlukan dari hasil uji fungsional.'
+                    $request->input('catatan_validasi') ?: 'Perbaikan diperlukan dari hasil uji fungsional.',
+                    'in_development',
+                    $dynamicInput
                 );
                 $msg = "Catatan perbaikan telah disimpan. Proyek {$project->nama_project} dikembalikan ke Tim Pengembang untuk revisi modul.";
             } else {
                 $this->workflowService->sendForRevision(
                     $project,
                     auth()->user(),
-                    $request->input('catatan_validasi') ?: 'Uji fungsional tidak lulus.'
+                    $request->input('catatan_validasi') ?: 'Uji fungsional tidak lulus.',
+                    'in_development',
+                    $dynamicInput
                 );
                 $msg = "Hasil uji tidak lulus telah dicatat pada proyek {$project->nama_project}.";
             }

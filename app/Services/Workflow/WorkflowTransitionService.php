@@ -2,11 +2,16 @@
 
 namespace App\Services\Workflow;
 
+use App\Http\Controllers\Workflow\WorkflowTaskController;
 use App\Models\LayananWorkflow;
 use App\Models\Pengajuan;
 use App\Models\PengajuanWorkflowData;
 use App\Models\Project;
 use App\Models\User;
+use App\Notifications\WorkflowTaskAssignedNotification;
+use App\Notifications\WorkflowTaskCompletedNotification;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class WorkflowTransitionService
@@ -22,11 +27,14 @@ class WorkflowTransitionService
      */
     public function advance(Project $project, User $actor, ?string $catatan = null, array $inputData = []): ?LayananWorkflow
     {
-        return DB::transaction(function () use ($project, $actor, $catatan, $inputData) {
+        $completedWorkflowName = null;
+
+        $nextLayananWorkflow = DB::transaction(function () use ($project, $actor, $catatan, $inputData, &$completedWorkflowName) {
             $project->loadMissing(['pengajuan.layanan', 'currentWorkflow.workflow', 'aplikasi']);
 
             $pengajuan = $project->pengajuan;
             $currentLayananWorkflow = $project->currentWorkflow;
+            $completedWorkflowName = $currentLayananWorkflow?->workflow?->nama ?? ucfirst($project->status);
             $layananId = $pengajuan?->layanan_id ?? $currentLayananWorkflow?->layanan_id;
 
             // 1. Selesaikan tahapan saat ini pada tabel riwayat stepper
@@ -149,14 +157,21 @@ class WorkflowTransitionService
 
             return null;
         });
+
+        // Di luar database transaction: Kirim notifikasi Telegram & Portal secara aman
+        $this->notifyTaskCompletionAndNextAssignment($project, $actor, $completedWorkflowName, $nextLayananWorkflow, $catatan);
+
+        return $nextLayananWorkflow;
     }
 
     /**
      * Kembalikan proyek ke tahap revisi perbaikan (misal bug fungsional atau temuan audit keamanan).
+     *
+     * @param  array{fields?: array<int|string, mixed>, files?: array<int|string, UploadedFile>}  $dynamicInput
      */
-    public function sendForRevision(Project $project, User $actor, string $catatan, string $targetStatus = 'in_development'): void
+    public function sendForRevision(Project $project, User $actor, string $catatan, string $targetStatus = 'in_development', array $dynamicInput = []): void
     {
-        DB::transaction(function () use ($project, $actor, $catatan, $targetStatus) {
+        DB::transaction(function () use ($project, $actor, $catatan, $targetStatus, $dynamicInput) {
             $project->loadMissing(['pengajuan', 'currentWorkflow']);
 
             $project->update([
@@ -164,7 +179,7 @@ class WorkflowTransitionService
             ]);
 
             if ($project->current_workflow_id && $project->pengajuan_id) {
-                PengajuanWorkflowData::updateOrCreate(
+                $wfData = PengajuanWorkflowData::updateOrCreate(
                     [
                         'pengajuan_id' => $project->pengajuan_id,
                         'layanan_workflow_id' => $project->current_workflow_id,
@@ -175,8 +190,133 @@ class WorkflowTransitionService
                         'completed_by' => $actor->id,
                     ]
                 );
+
+                if (! empty($dynamicInput['fields']) || ! empty($dynamicInput['files'])) {
+                    $this->fieldService->saveFieldValues($wfData, $dynamicInput);
+                }
             }
         });
+
+        // Di luar database transaction: Kirim notifikasi Telegram & Portal
+        $this->notifyRevisionAssignment($project, $actor, $catatan);
+    }
+
+    /**
+     * Kirim notifikasi terima kasih ke aktor penyelesai tugas, dan notifikasi tugas baru ke penanggung jawab berikutnya.
+     */
+    protected function notifyTaskCompletionAndNextAssignment(
+        Project $project,
+        User $actor,
+        ?string $completedWorkflowName,
+        ?LayananWorkflow $nextLayananWorkflow,
+        ?string $catatan = null
+    ): void {
+        // 1. Notifikasi terima kasih & rekap sisa tugas ke aktor yang baru saja menyelesaikan tugas
+        $actorSummary = $actor->getPendingWorkflowTasksSummary();
+        $actor->notify(new WorkflowTaskCompletedNotification(
+            namaTahapanSelesai: $completedWorkflowName ?? 'Tahapan Alur Kerja',
+            namaProyek: $project->nama_project,
+            summaryTugasBelumSelesai: $actorSummary,
+            projectId: $project->id,
+        ));
+
+        // 2. Notifikasi penugasan baru ke penerima tahapan berikutnya (jika ada step lanjutan)
+        if ($nextLayananWorkflow) {
+            $nextLayananWorkflow->loadMissing('workflow.role');
+            $assignedUsers = $this->getAssignedUsersForWorkflow($project, $nextLayananWorkflow);
+            $taskMeta = WorkflowTaskController::resolveTaskMeta($project);
+            $namaTahapanBaru = $nextLayananWorkflow->workflow->nama;
+            $namaInstansi = $project->aplikasi?->instansi?->nama_instansi
+                ?? $project->pengajuan?->instansi?->nama_instansi
+                ?? 'Pemerintah Provinsi Riau';
+
+            foreach ($assignedUsers as $recipient) {
+                $recipient->notify(new WorkflowTaskAssignedNotification(
+                    judulTugas: 'Tugas Alur Kerja Baru Ditugaskan',
+                    namaProyek: $project->nama_project,
+                    instansi: $namaInstansi,
+                    tahapan: $namaTahapanBaru,
+                    catatan: $catatan,
+                    urlTugas: $taskMeta['url'] ?? route('workflow.task.index'),
+                    projectId: $project->id,
+                ));
+            }
+        }
+    }
+
+    /**
+     * Kirim notifikasi pengembalian revisi proyek ke tim pengembang dan konfirmasi ke aktor.
+     */
+    protected function notifyRevisionAssignment(Project $project, User $actor, string $catatan): void
+    {
+        // 1. Notifikasi terima kasih & sisa tugas ke aktor penguji/penelaah
+        $actorSummary = $actor->getPendingWorkflowTasksSummary();
+        $actor->notify(new WorkflowTaskCompletedNotification(
+            namaTahapanSelesai: 'Review / Pengembalian Revisi Proyek',
+            namaProyek: $project->nama_project,
+            summaryTugasBelumSelesai: $actorSummary,
+            projectId: $project->id,
+        ));
+
+        // 2. Notifikasi tugas revisi ke tim pengembang proyek
+        $project->loadMissing(['tim.user', 'aplikasi.instansi']);
+        $devUsers = $project->tim->pluck('user')->filter()->unique('id');
+        $namaInstansi = $project->aplikasi?->instansi?->nama_instansi ?? 'Pemerintah Provinsi Riau';
+
+        foreach ($devUsers as $recipient) {
+            $recipient->notify(new WorkflowTaskAssignedNotification(
+                judulTugas: 'Tugas Alur: Perbaikan / Revisi Proyek',
+                namaProyek: $project->nama_project,
+                instansi: $namaInstansi,
+                tahapan: 'Perbaikan & Tindak Lanjut Temuan',
+                catatan: $catatan,
+                urlTugas: route('tim.project.show', $project),
+                projectId: $project->id,
+            ));
+        }
+    }
+
+    /**
+     * Tentukan daftar user yang menjadi penanggung jawab tahapan alur proyek tertentu.
+     *
+     * @return Collection<int, User>
+     */
+    public function getAssignedUsersForWorkflow(Project $project, LayananWorkflow $layananWorkflow): Collection
+    {
+        $workflow = $layananWorkflow->workflow;
+        $role = $workflow?->role;
+
+        if (! $role) {
+            return collect();
+        }
+
+        // Jika tahapan ditugaskan ke Tim Pengembang (ketua_tim / anggota_tim)
+        if (in_array($role->name, ['ketua_tim', 'anggota_tim'], true)) {
+            $project->loadMissing('tim.user');
+            $teamUsers = $project->tim->pluck('user')->filter();
+            if ($teamUsers->isNotEmpty()) {
+                return $teamUsers->unique('id');
+            }
+
+            return User::role($role->name)->get();
+        }
+
+        // Jika tahapan ditugaskan ke OPD pemohon
+        if ($role->name === 'opd') {
+            $project->loadMissing(['pengajuan.instansi.users', 'aplikasi.instansi.users']);
+            $opdUsers = $project->pengajuan?->instansi?->users
+                ?? $project->aplikasi?->instansi?->users
+                ?? collect();
+
+            if ($opdUsers->isNotEmpty()) {
+                return $opdUsers->unique('id');
+            }
+
+            return User::role('opd')->get();
+        }
+
+        // Peran operasional lainnya (admin_aptika, admin_persandian, admin_infrastruktur)
+        return User::role($role->name)->get();
     }
 
     /**

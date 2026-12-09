@@ -46,7 +46,7 @@ class OpdDynamicPermissionTest extends TestCase
         $response = $this->actingAs($this->opdUser)->get(route('opd.dashboard'));
         $response->assertStatus(200);
         $response->assertSee('Ajukan Permohonan');
-        $response->assertSee('Riwayat Pengajuan');
+        $response->assertSee('Riwayat & Pelacakan Usulan', false);
 
         $responseIndex = $this->actingAs($this->opdUser)->get(route('opd.pengajuan.index'));
         $responseIndex->assertStatus(200);

@@ -175,6 +175,13 @@
 
     </div>
 
+    @if(isset($deploymentWorkflow) && $deploymentWorkflow && $deploymentWorkflow->fields->isNotEmpty())
+        <!-- Checklist & Dokumen Deployment (Master Workflow) -->
+        <div class="space-y-4">
+            <x-workflow-step-fields :workflow="$deploymentWorkflow" :workflowData="$workflowData ?? null" readonly />
+        </div>
+    @endif
+
     <!-- Riwayat Perubahan Hosting (Audit Trail) -->
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
         <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">

@@ -10,10 +10,13 @@ use App\Models\Project;
 use App\Models\RiwayatHosting;
 use App\Models\TimProject;
 use App\Models\User;
+use App\Models\Workflow;
 use App\Notifications\AplikasiLiveNotification;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AdminInfrastrukturTest extends TestCase
@@ -35,7 +38,7 @@ class AdminInfrastrukturTest extends TestCase
 
         $this->adminInfrastruktur = User::where('username', 'admin_infrastruktur')->first();
         $this->opdUser = User::where('username', 'opd_dinkes')->first();
-        $this->ketuaTim = User::where('username', 'ahmad_lead')->first();
+        $this->ketuaTim = User::where('username', 'miskal_dev')->first();
         $this->dinkes = Instansi::where('nama_instansi', 'like', '%Kesehatan%')->first();
     }
 
@@ -194,6 +197,26 @@ class AdminInfrastrukturTest extends TestCase
             'peran' => 'ketua_tim',
         ]);
 
+        Storage::fake('public');
+
+        $workflow = Workflow::where('slug', 'deployment')->with('fields')->first();
+        $workflowFields = [];
+        $workflowFiles = [];
+        if ($workflow) {
+            foreach ($workflow->fields as $field) {
+                if (! $field->wajib) {
+                    continue;
+                }
+                if ($field->tipe === 'file_upload') {
+                    $workflowFiles[$field->id] = UploadedFile::fake()->create("deploy_{$field->id}.pdf", 200, 'application/pdf');
+                } elseif ($field->tipe === 'checklist') {
+                    $workflowFields[$field->id] = '1';
+                } else {
+                    $workflowFields[$field->id] = 'Terverifikasi';
+                }
+            }
+        }
+
         $postData = [
             'nama_domain' => 'vaksin.riau.go.id',
             'url_aplikasi' => 'https://vaksin.riau.go.id',
@@ -211,6 +234,8 @@ class AdminInfrastrukturTest extends TestCase
             'ssl_kadaluarsa' => now()->addDays(90)->format('Y-m-d'),
             'tanggal_live' => now()->format('Y-m-d'),
             'keterangan' => 'Hosting produksi live.',
+            'workflow_fields' => $workflowFields,
+            'workflow_files' => $workflowFiles,
         ];
 
         $response = $this->actingAs($this->adminInfrastruktur)

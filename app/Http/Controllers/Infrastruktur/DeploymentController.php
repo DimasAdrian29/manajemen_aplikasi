@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Infrastruktur\HostingRequest;
 use App\Models\HostingAplikasi;
 use App\Models\Project;
+use App\Models\Workflow;
 use App\Notifications\AplikasiLiveNotification;
 use App\Services\Workflow\WorkflowTransitionService;
 use Illuminate\Contracts\View\View;
@@ -64,7 +65,7 @@ class DeploymentController extends Controller
 
         $project->load([
             'aplikasi.instansi',
-            'pengajuan',
+            'pengajuan.workflowData.fieldData.workflowField',
             'tim.user',
             'testingAplikasi',
             'pengujianKeamanan',
@@ -72,7 +73,18 @@ class DeploymentController extends Controller
             'currentWorkflow.workflow.fields',
         ]);
 
-        return view('infrastruktur.deployment.create', compact('project'));
+        $deploymentWorkflow = Workflow::where('slug', 'deployment')
+            ->with(['fields' => fn ($q) => $q->orderBy('urutan')->with('masterDokumen')])
+            ->first();
+
+        $workflowData = null;
+        if ($project->pengajuan) {
+            $workflowData = $project->pengajuan->workflowData
+                ->firstWhere('layananWorkflow.workflow.slug', 'deployment')
+                ?? $project->pengajuan->workflowData->firstWhere('layanan_workflow_id', $project->current_workflow_id);
+        }
+
+        return view('infrastruktur.deployment.create', compact('project', 'deploymentWorkflow', 'workflowData'));
     }
 
     /**
@@ -87,6 +99,43 @@ class DeploymentController extends Controller
         }
 
         $validated = $request->validated();
+
+        $deploymentWorkflow = Workflow::where('slug', 'deployment')->with('fields')->first();
+
+        // Validasi field wajib dari Master Workflow
+        if ($deploymentWorkflow) {
+            $dynamicRules = [];
+            $dynamicMessages = [];
+
+            $existingFieldIds = collect();
+            if ($project->pengajuan) {
+                $existingWfData = $project->pengajuan->workflowData
+                    ->firstWhere('layananWorkflow.workflow_id', $deploymentWorkflow->id);
+                if ($existingWfData) {
+                    $existingFieldIds = $existingWfData->fieldData
+                        ->whereNotNull('file_path')
+                        ->pluck('workflow_field_id');
+                }
+            }
+
+            foreach ($deploymentWorkflow->fields as $field) {
+                if ($field->wajib) {
+                    if ($field->tipe === 'file_upload') {
+                        if (! $existingFieldIds->contains($field->id) && ! $request->hasFile("workflow_files.{$field->id}")) {
+                            $dynamicRules["workflow_files.{$field->id}"] = ['required', 'file', 'max:20480'];
+                            $dynamicMessages["workflow_files.{$field->id}.required"] = "Berkas persyaratan deployment '{$field->label}' wajib diunggah.";
+                        }
+                    } else {
+                        $dynamicRules["workflow_fields.{$field->id}"] = ['required'];
+                        $dynamicMessages["workflow_fields.{$field->id}.required"] = "Parameter konfigurasi '{$field->label}' wajib diisi atau dicentang.";
+                    }
+                }
+            }
+
+            if (! empty($dynamicRules)) {
+                $request->validate($dynamicRules, $dynamicMessages);
+            }
+        }
 
         $hosting = DB::transaction(function () use ($project, $validated, $request) {
             /** @var HostingAplikasi $hosting */

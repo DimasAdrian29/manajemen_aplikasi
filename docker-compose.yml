@@ -1,0 +1,84 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: simbangda_app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3211}:80"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_NAME: "${DOCKER_APP_NAME:-SIMBANGDA Riau}"
+      APP_ENV: "${DOCKER_APP_ENV:-production}"
+      APP_DEBUG: "${DOCKER_APP_DEBUG:-false}"
+      APP_KEY: "${DOCKER_APP_KEY:-}"
+      APP_URL: "${DOCKER_APP_URL:-http://localhost:3211}"
+      APP_LOCALE: "${DOCKER_APP_LOCALE:-id}"
+      APP_FALLBACK_LOCALE: "${DOCKER_APP_FALLBACK_LOCALE:-en}"
+      APP_FAKER_LOCALE: "${DOCKER_APP_FAKER_LOCALE:-id_ID}"
+      LOG_CHANNEL: "${DOCKER_LOG_CHANNEL:-stack}"
+      LOG_STACK: "${DOCKER_LOG_STACK:-daily,stderr}"
+      LOG_LEVEL: "${DOCKER_LOG_LEVEL:-warning}"
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: "${DOCKER_DB_DATABASE:-sistem_manajemen_aplikasi}"
+      DB_USERNAME: "${DOCKER_DB_USERNAME:-simbangda}"
+      DB_PASSWORD: "${DOCKER_DB_PASSWORD:-simbangda_secret}"
+      SESSION_DRIVER: database
+      SESSION_LIFETIME: 120
+      SESSION_SECURE_COOKIE: "${DOCKER_SESSION_SECURE_COOKIE:-false}"
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
+      FILESYSTEM_DISK: local
+      TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
+      RAPAT_REMINDER_MENIT: "${RAPAT_REMINDER_MENIT:-60}"
+      RAPAT_TIMEZONE: "${RAPAT_TIMEZONE:-Asia/Jakarta}"
+      FORCE_DB_SEED: "${FORCE_DB_SEED:-false}"
+    volumes:
+      - app_storage:/var/www/html/storage/app
+      - app_logs:/var/www/html/storage/logs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/up || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    networks:
+      - simbangda_net
+
+  db:
+    image: mysql:8.0
+    container_name: simbangda_db
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_DATABASE: "${DOCKER_DB_DATABASE:-sistem_manajemen_aplikasi}"
+      MYSQL_USER: "${DOCKER_DB_USERNAME:-simbangda}"
+      MYSQL_PASSWORD: "${DOCKER_DB_PASSWORD:-simbangda_secret}"
+      MYSQL_ROOT_PASSWORD: "${DOCKER_DB_ROOT_PASSWORD:-root_secret}"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u root --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    networks:
+      - simbangda_net
+
+volumes:
+  mysql_data:
+    driver: local
+  app_storage:
+    driver: local
+  app_logs:
+    driver: local
+
+networks:
+  simbangda_net:
+    driver: bridge

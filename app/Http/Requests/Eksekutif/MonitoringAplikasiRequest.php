@@ -39,6 +39,7 @@ class MonitoringAplikasiRequest extends FormRequest
             'nomor_registrasi' => ['nullable', 'integer', 'min:1', Rule::unique('inventaris_aplikasi', 'nomor_registrasi')->ignore($inventaris)],
             'nama_aplikasi' => ['required', 'string', 'max:255'],
             'instansi_id' => ['required', 'exists:instansi,id'],
+            'pengembang' => ['nullable', 'string', 'max:2000'],
             'status' => ['nullable', Rule::in(array_keys(InventarisAplikasi::STATUS))],
             'aplikasi_pengganti_id' => [
                 'nullable',

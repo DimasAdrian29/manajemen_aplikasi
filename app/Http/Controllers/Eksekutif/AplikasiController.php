@@ -42,8 +42,8 @@ class AplikasiController extends Controller
         $counts = [
             'total' => Aplikasi::count(),
             'aktif' => Aplikasi::where('status', 'aktif')->count(),
-            'dalam_pengembangan' => Aplikasi::where('status', 'dalam_pengembangan')->count(),
-            'tidak_aktif' => Aplikasi::where('status', 'tidak_aktif')->count(),
+            'dalam_pengembangan' => Aplikasi::where('status', 'pengembangan')->count(),
+            'tidak_aktif' => Aplikasi::where('status', 'nonaktif')->count(),
         ];
 
         return view('eksekutif.aplikasi.index', compact('aplikasis', 'instansis', 'counts'));

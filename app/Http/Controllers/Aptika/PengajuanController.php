@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Instansi;
 use App\Models\Layanan;
 use App\Models\Pengajuan;
+use App\Models\User;
+use App\Notifications\WorkflowTaskAssignedNotification;
+use App\Notifications\WorkflowTaskCompletedNotification;
 use App\Services\Workflow\WorkflowFieldService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -154,6 +157,50 @@ class PengajuanController extends Controller
             'rejected' => 'telah Ditolak dengan catatan perbaikan.',
             default => 'berhasil diperbarui.',
         };
+
+        // Kirim notifikasi Telegram & Portal jika telaah selesai (approved / rejected)
+        if (in_array($request->input('status'), ['approved', 'rejected'], true)) {
+            $actor = auth()->user();
+            if ($actor) {
+                $actorSummary = $actor->getPendingWorkflowTasksSummary();
+                $actor->notify(new WorkflowTaskCompletedNotification(
+                    namaTahapanSelesai: 'Telaah & Verifikasi Berkas Permohonan',
+                    namaProyek: $pengajuan->nama_aplikasi ?? $pengajuan->kode_pengajuan,
+                    summaryTugasBelumSelesai: $actorSummary,
+                    projectId: $pengajuan->project?->id,
+                ));
+            }
+
+            if ($request->input('status') === 'approved' && ($pengajuan->jenis_pengajuan === 'app_deactivation' || $pengajuan->layanan?->slug === 'penonaktifan-aplikasi')) {
+                $infraUsers = User::role('admin_infrastruktur')->get();
+                $namaInstansi = $pengajuan->instansi?->nama_instansi ?? 'OPD Pemohon';
+                foreach ($infraUsers as $infraUser) {
+                    $infraUser->notify(new WorkflowTaskAssignedNotification(
+                        judulTugas: 'Tugas Alur: Eksekusi Penonaktifan Aplikasi & Server',
+                        namaProyek: $pengajuan->nama_aplikasi ?? $pengajuan->kode_pengajuan,
+                        instansi: $namaInstansi,
+                        tahapan: 'Penonaktifan Server & Database',
+                        catatan: $request->input('catatan_penilaian') ?: 'Permohonan penonaktifan telah disetujui APTIKA. Silakan lakukan decommissioning infrastruktur.',
+                        urlTugas: route('infrastruktur.penonaktifan.index'),
+                        projectId: null,
+                    ));
+                }
+            } elseif ($request->input('status') === 'rejected') {
+                $opdUsers = $pengajuan->instansi?->users ?? collect();
+                $namaInstansi = $pengajuan->instansi?->nama_instansi ?? 'OPD Pemohon';
+                foreach ($opdUsers as $opdUser) {
+                    $opdUser->notify(new WorkflowTaskAssignedNotification(
+                        judulTugas: 'Permohonan Ditolak / Perlu Perbaikan',
+                        namaProyek: $pengajuan->nama_aplikasi ?? $pengajuan->kode_pengajuan,
+                        instansi: $namaInstansi,
+                        tahapan: 'Revisi Berkas Permohonan',
+                        catatan: $request->input('catatan_penilaian'),
+                        urlTugas: route('opd.pengajuan.show', $pengajuan),
+                        projectId: null,
+                    ));
+                }
+            }
+        }
 
         if ($request->input('status') === 'approved') {
             return redirect()->route('aptika.project.create', ['pengajuan_id' => $pengajuan->id])

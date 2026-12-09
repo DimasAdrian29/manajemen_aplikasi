@@ -24,10 +24,13 @@ class AplikasiRequest extends FormRequest
     {
         return [
             'instansi_id' => ['required', 'exists:instansi,id'],
+            'pengembang' => ['nullable', 'string', 'max:2000'],
             'nama_aplikasi' => ['required', 'string', 'max:255'],
             'deskripsi' => ['nullable', 'string'],
             'url_aplikasi' => ['nullable', 'url', 'max:255'],
             'status' => ['required', 'in:pengembangan,aktif,nonaktif'],
+            'jenis_layanan' => ['nullable', 'in:publik,pemerintahan'],
+            'platform' => ['nullable', 'in:web,mobile,desktop,web_mobile'],
         ];
     }
 
